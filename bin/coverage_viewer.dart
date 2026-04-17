@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:args/args.dart';
 import 'package:coverage_viewer/src/coverage_viewer.dart';
+import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
 
 void main(List<String> arguments) async {
   final parser = ArgParser()
@@ -10,6 +11,11 @@ void main(List<String> arguments) async {
         help: 'Path to lcov.info file')
     ..addOption('port',
         abbr: 'p', defaultsTo: '8080', help: 'Port for the web server')
+    ..addOption('high',
+        defaultsTo: '80', help: 'Minimum coverage % for green (high) threshold')
+    ..addOption('medium',
+        defaultsTo: '60',
+        help: 'Minimum coverage % for orange (medium) threshold')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show usage');
 
   try {
@@ -24,6 +30,16 @@ void main(List<String> arguments) async {
 
     final inputPath = results['input'] as String;
     final port = int.parse(results['port'] as String);
+    final high = double.parse(results['high'] as String);
+    final medium = double.parse(results['medium'] as String);
+
+    late final CoverageThresholds thresholds;
+    try {
+      thresholds = CoverageThresholds(high: high, medium: medium);
+    } on ArgumentError catch (e) {
+      print('Error: ${e.message}');
+      exit(1);
+    }
 
     final file = File(inputPath);
     if (!file.existsSync()) {
@@ -60,7 +76,7 @@ void main(List<String> arguments) async {
       });
     }
 
-    server = await viewer.startServer(report, port);
+    server = await viewer.startServer(report, port, thresholds: thresholds);
   } catch (e) {
     print('Error: $e');
     exit(1);

@@ -1,5 +1,6 @@
 import 'package:coverage_viewer/src/generator/html_generator.dart';
 import 'package:coverage_viewer/src/models/coverage_report.dart';
+import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -229,6 +230,72 @@ void main() {
         final html = generator.generateIndex(report);
 
         expect(html, contains('a&amp;b.dart'));
+      });
+    });
+
+    group('custom thresholds', () {
+      test('should use custom thresholds for coverage colors', () {
+        final customGenerator = HtmlGenerator(
+          thresholds: CoverageThresholds(high: 90, medium: 70),
+        );
+
+        final files = [
+          FileReport(
+            path: 'lib/example.dart',
+            lineHits: {
+              1: 1,
+              2: 1,
+              3: 1,
+              4: 1,
+              5: 1,
+              6: 1,
+              7: 1,
+              8: 1,
+              9: 0,
+              10: 0,
+            },
+            totalLines: 10,
+            coveredLines: 8,
+          ),
+        ];
+
+        final report = CoverageReport(files);
+        final html = customGenerator.generateIndex(report);
+
+        // 80% coverage should be orange with high=90 threshold
+        expect(html, contains('#f39c12'));
+      });
+
+      test('should show green only when reaching custom high threshold', () {
+        final customGenerator = HtmlGenerator(
+          thresholds: CoverageThresholds(high: 90, medium: 70),
+        );
+
+        final files = [
+          FileReport(
+            path: 'lib/example.dart',
+            lineHits: {
+              1: 1,
+              2: 1,
+              3: 1,
+              4: 1,
+              5: 1,
+              6: 1,
+              7: 1,
+              8: 1,
+              9: 1,
+              10: 0,
+            },
+            totalLines: 10,
+            coveredLines: 9,
+          ),
+        ];
+
+        final report = CoverageReport(files);
+        final html = customGenerator.generateIndex(report);
+
+        // 90% coverage should be green with high=90
+        expect(html, contains('#2ecc71'));
       });
     });
   });

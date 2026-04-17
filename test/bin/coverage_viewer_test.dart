@@ -208,5 +208,81 @@ void main() {
       process.kill();
       await tempDir.delete(recursive: true);
     });
+
+    test('should show --high and --medium options in help', () async {
+      final result = await Process.run(
+        'dart',
+        ['run', executablePath, '--help'],
+      );
+
+      expect(result.exitCode, 0);
+      expect(result.stdout.toString(), contains('--high'));
+      expect(result.stdout.toString(), contains('--medium'));
+    });
+
+    test('should accept custom threshold options', () async {
+      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
+      final tempFile = File('${tempDir.path}/test.lcov');
+      await tempFile.writeAsString('''
+        SF:lib/test.dart
+        DA:1,1
+        LF:1
+        LH:1
+        end_of_record
+        ''');
+
+      final process = await Process.start(
+        'dart',
+        [
+          'run',
+          executablePath,
+          '-i',
+          tempFile.path,
+          '-p',
+          '0',
+          '--high',
+          '90',
+          '--medium',
+          '70',
+        ],
+      );
+
+      await Future.delayed(Duration(milliseconds: 500));
+      expect(process.pid, greaterThan(0));
+
+      process.kill();
+      await tempDir.delete(recursive: true);
+    });
+
+    test('should show error for invalid threshold values', () async {
+      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
+      final tempFile = File('${tempDir.path}/test.lcov');
+      await tempFile.writeAsString('''
+        SF:lib/test.dart
+        DA:1,1
+        LF:1
+        LH:1
+        end_of_record
+        ''');
+
+      final result = await Process.run(
+        'dart',
+        [
+          'run',
+          executablePath,
+          '-i',
+          tempFile.path,
+          '--high',
+          '50',
+          '--medium',
+          '80',
+        ],
+      );
+
+      expect(result.exitCode, 1);
+      expect(result.stdout.toString(), contains('Error'));
+
+      await tempDir.delete(recursive: true);
+    });
   });
 }

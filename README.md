@@ -14,7 +14,7 @@ A beautiful and modern web-based coverage report viewer for Dart and Flutter pro
 - **Interactive web interface** - Browse coverage reports in your browser with a modern, responsive design
 - **Hierarchical folder structure** - Navigate through your project structure with expandable/collapsible folders
 - **Search functionality** - Quickly find files with instant search filtering
-- **Color-coded coverage** - Visual indicators for coverage levels (green ≥80%, orange 60-79%, red <60%)
+- **Color-coded coverage** - Visual indicators for coverage levels (green ≥80%, orange 60-79%, red <60%) with customizable thresholds
 - **Line-by-line details** - See exactly which lines are covered, not covered, or not tracked
 - **Cross-platform** - Works on Windows, macOS, and Linux
 - **Auto-launch browser** - Automatically opens the report in your default browser
@@ -79,6 +79,9 @@ coverage_viewer --port 9000
 # Combined options
 _coverage_viewer --input coverage/lcov.info --port 3000
 
+# Custom coverage thresholds
+coverage_viewer --high 90 --medium 70
+
 # Show help
 coverage_viewer --help
 ```
@@ -97,6 +100,8 @@ dart run coverage_viewer
 |--------|-------|---------|-------------|
 | `--input` | `-i` | `coverage/lcov.info` | Path to LCOV coverage file |
 | `--port` | `-p` | `8080` | Port for the web server |
+| `--high` | - | `80` | Minimum coverage % for green (high) threshold |
+| `--medium` | - | `60` | Minimum coverage % for orange (medium) threshold |
 | `--help` | `-h` | - | Show usage information |
 
 ## Programmatic usage
@@ -119,6 +124,23 @@ void main() async {
   print('Total files: ${report.files.length}');
   print('Coverage: ${report.coveragePercent.toStringAsFixed(1)}%');
   print('Lines covered: ${report.coveredLines}/${report.totalLines}');
+}
+```
+
+### Custom thresholds (programmatic)
+
+```dart
+import 'package:coverage_viewer/coverage_viewer.dart';
+import 'dart:io';
+
+void main() async {
+  final content = await File('coverage/lcov.info').readAsString();
+  final viewer = CoverageViewer();
+  final report = viewer.parseLcov(content);
+
+  // Custom thresholds: green ≥ 90%, orange 70-89%, red < 70%
+  final thresholds = CoverageThresholds(high: 90, medium: 70);
+  await viewer.startServer(report, 8080, thresholds: thresholds);
 }
 ```
 

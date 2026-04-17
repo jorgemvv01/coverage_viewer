@@ -1,8 +1,13 @@
 import 'dart:io';
 import 'package:coverage_viewer/src/models/coverage_report.dart';
+import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
 import 'package:intl/intl.dart';
 
 class HtmlGenerator {
+  final CoverageThresholds _thresholds;
+
+  HtmlGenerator({CoverageThresholds? thresholds})
+      : _thresholds = thresholds ?? CoverageThresholds();
   String generateIndex(CoverageReport report) {
     final tree = report.folderTree;
     final treeHtml = _generateTreeHtml(tree, 0);
@@ -32,7 +37,7 @@ class HtmlGenerator {
           <div class="summary" aria-hidden="false">
             <div class="summary-item card">
               <div class="summary-label">Total Coverage</div>
-              <div class="summary-value coverage" style="background-color: ${_getCoverageColor(report.coveragePercent)};">
+              <div class="summary-value coverage" style="background-color: ${_thresholds.colorFor(report.coveragePercent)};">
                 ${report.coveragePercent.toStringAsFixed(1)}%
               </div>
             </div>
@@ -141,7 +146,7 @@ class HtmlGenerator {
         ..sort((a, b) => a.fileName.compareTo(b.fileName));
 
       for (final file in sortedFiles) {
-        final fileColor = _getCoverageColor(file.coveragePercent);
+        final fileColor = _thresholds.colorFor(file.coveragePercent);
         final encodedPath = Uri.encodeComponent(file.path);
 
         buffer.write('''
@@ -162,7 +167,7 @@ class HtmlGenerator {
     }
 
     final buffer = StringBuffer();
-    final color = _getCoverageColor(node.coveragePercent);
+    final color = _thresholds.colorFor(node.coveragePercent);
     final hasContent = node.hasChildren || node.hasFiles;
 
     if (hasContent) {
@@ -192,7 +197,7 @@ class HtmlGenerator {
         ..sort((a, b) => a.fileName.compareTo(b.fileName));
 
       for (final file in sortedFiles) {
-        final fileColor = _getCoverageColor(file.coveragePercent);
+        final fileColor = _thresholds.colorFor(file.coveragePercent);
         final encodedPath = Uri.encodeComponent(file.path);
 
         buffer.write('''
@@ -281,7 +286,7 @@ class HtmlGenerator {
           <div class="file-summary">
             <div class="summary-item">
               <div class="summary-label">Coverage</div>
-              <div class="summary-value coverage" style="background-color: ${_getCoverageColor(file.coveragePercent)};">
+              <div class="summary-value coverage" style="background-color: ${_thresholds.colorFor(file.coveragePercent)};">
                 ${file.coveragePercent.toStringAsFixed(1)}%
               </div>
             </div>
@@ -308,12 +313,6 @@ class HtmlGenerator {
       </body>
       </html>
     ''';
-  }
-
-  String _getCoverageColor(double percent) {
-    if (percent >= 80) return '#2ecc71';
-    if (percent >= 60) return '#f39c12';
-    return '#e74c3c';
   }
 
   String _escapeHtml(String text) {

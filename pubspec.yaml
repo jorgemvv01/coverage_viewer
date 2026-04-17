@@ -1,6 +1,6 @@
 name: coverage_viewer
 description: A simple and elegant tool to visualize Dart and Flutter test coverage reports
-version: 0.0.1
+version: 0.0.2
 repository: https://github.com/jorgemvv01/coverage_viewer
 
 environment:
