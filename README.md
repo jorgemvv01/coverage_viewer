@@ -39,7 +39,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dev_dependencies:
-  coverage_viewer: ^0.1.0
+  coverage_viewer: ^0.2.0
 ```
 
 Then run:

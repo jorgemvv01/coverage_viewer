@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0
 
 - **New:** `--output`/`-o` and `CoverageViewer.exportHtml` write the report as static HTML (index plus one page per file, relative links) to open from disk, upload as a CI artifact or publish on GitHub Pages. The report is written before `--fail-under` is checked.
 - **New:** GitHub Action (`uses: jorgemvv01/coverage_viewer@<tag>`) with `lcov`, `fail-under`, `output`, `exclude`, `default-excludes`, `root`, `high` and `medium` inputs, and `coverage`, `covered-lines`, `total-lines`, `files`, `passed` and `report` outputs.
