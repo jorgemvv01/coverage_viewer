@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:coverage_viewer/src/models/coverage_report.dart';
 import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
-import 'package:intl/intl.dart';
+import 'package:coverage_viewer/src/utils/date_formatter.dart';
 
 class HtmlGenerator {
   final CoverageThresholds _thresholds;
@@ -32,7 +32,7 @@ class HtmlGenerator {
             </div>
           </header>
 
-          <div class="report-date" aria-hidden="true">Generated on: ${DateFormat('dd MMMM yyyy - HH:mm').format(DateTime.now().toLocal())}</div>
+          <div class="report-date" aria-hidden="true">Generated on: ${formatReportDate(DateTime.now())}</div>
 
           <div class="summary" aria-hidden="false">
             <div class="summary-item card">
