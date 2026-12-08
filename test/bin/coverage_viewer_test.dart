@@ -52,7 +52,15 @@ void main() {
 
       final process = await Process.start(
         'dart',
-        ['run', executablePath, '--input', tempFile.path, '--port', '0'],
+        [
+          'run',
+          executablePath,
+          '--input',
+          tempFile.path,
+          '--port',
+          '0',
+          '--no-open'
+        ],
       );
 
       await Future.delayed(Duration(milliseconds: 500));
@@ -76,7 +84,7 @@ void main() {
 
       final process = await Process.start(
         'dart',
-        ['run', executablePath, '-i', tempFile.path, '-p', '9999'],
+        ['run', executablePath, '-i', tempFile.path, '-p', '9999', '--no-open'],
       );
 
       final outputLines = <String>[];
@@ -115,7 +123,7 @@ void main() {
 
       final process = await Process.start(
         'dart',
-        ['run', executablePath, '-i', tempFile.path, '-p', '0'],
+        ['run', executablePath, '-i', tempFile.path, '-p', '0', '--no-open'],
       );
 
       await Future.delayed(Duration(milliseconds: 500));
@@ -150,7 +158,7 @@ void main() {
 
       final process = await Process.start(
         'dart',
-        ['run', executablePath, '--port', '0'],
+        ['run', executablePath, '--port', '0', '--no-open'],
       );
 
       final outputLines = <String>[];
@@ -192,7 +200,7 @@ void main() {
 
       final process = await Process.start(
         'dart',
-        ['run', executablePath, '-i', tempFile.path, '-p', '0'],
+        ['run', executablePath, '-i', tempFile.path, '-p', '0', '--no-open'],
       );
 
       final outputLines = <String>[];
@@ -206,6 +214,54 @@ void main() {
       expect(output, contains('Total files: 3'));
 
       process.kill();
+      await tempDir.delete(recursive: true);
+    });
+
+    test('should show --open option in help', () async {
+      final result = await Process.run(
+        'dart',
+        ['run', executablePath, '--help'],
+      );
+
+      expect(result.stdout.toString(), contains('--[no-]open'));
+    });
+
+    test('should fall back to another port when the port is busy', () async {
+      final blocker = await ServerSocket.bind('localhost', 0);
+      final busyPort = blocker.port;
+      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
+      final tempFile = File('${tempDir.path}/test.lcov');
+      await tempFile
+          .writeAsString('SF:lib/a.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n');
+
+      final process = await Process.start(
+        'dart',
+        [
+          'run',
+          executablePath,
+          '-i',
+          tempFile.path,
+          '-p',
+          '$busyPort',
+          '--no-open'
+        ],
+      );
+      final output = StringBuffer();
+      final served =
+          process.stdout.transform(SystemEncoding().decoder).map((chunk) {
+        output.write(chunk);
+        return output.toString();
+      }).firstWhere((text) => text.contains('Serving report on'));
+      await served.timeout(const Duration(seconds: 20));
+
+      expect(output.toString(), contains('Port $busyPort is busy'));
+      final match =
+          RegExp(r'http://localhost:(\d+)').firstMatch(output.toString());
+      expect(match, isNotNull);
+      expect(int.parse(match!.group(1)!), isNot(busyPort));
+
+      process.kill();
+      await blocker.close();
       await tempDir.delete(recursive: true);
     });
 
@@ -244,6 +300,7 @@ void main() {
           '90',
           '--medium',
           '70',
+          '--no-open',
         ],
       );
 

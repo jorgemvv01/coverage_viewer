@@ -1,5 +1,6 @@
 import 'dart:io';
-import 'package:shelf/shelf.dart';
+import 'package:shelf/shelf.dart' hide logRequests;
+import 'package:shelf/shelf.dart' as shelf show logRequests;
 import 'package:shelf/shelf_io.dart' as io;
 import 'package:shelf_router/shelf_router.dart';
 import 'package:coverage_viewer/src/models/coverage_report.dart';
@@ -12,25 +13,26 @@ import 'package:coverage_viewer/src/generator/html_generator.dart';
 /// Provides methods to parse LCOV content and serve an interactive
 /// HTML coverage report via a local web server.
 class CoverageViewer {
+  /// How many consecutive ports are tried after the requested one is busy,
+  /// before falling back to a random free port.
+  static const int portRetries = 10;
+
   /// Parses LCOV-formatted [content] and returns a [CoverageReport].
   CoverageReport parseLcov(String content) {
     return LcovParser().parse(content);
   }
 
-  /// Starts a local web server on [port] serving an interactive HTML view
-  /// of the given [report].
+  /// Builds the shelf [Handler] that serves the HTML report.
   ///
-  /// Optionally accepts custom [thresholds] for coverage color coding.
-  /// Automatically opens the report in the default browser.
-  ///
-  /// Returns the [HttpServer] instance for lifecycle management.
-  Future<HttpServer> startServer(
-    CoverageReport report,
-    int port, {
+  /// Useful to embed the viewer in your own server or to test it without
+  /// opening a socket.
+  Handler buildHandler(
+    CoverageReport report, {
     CoverageThresholds? thresholds,
-  }) async {
+  }) {
     final router = Router();
     final htmlGenerator = HtmlGenerator(thresholds: thresholds);
+    final filesByPath = {for (final f in report.files) f.path: f};
 
     router.get('/', (Request request) {
       final html = htmlGenerator.generateIndex(report);
@@ -39,36 +41,76 @@ class CoverageViewer {
 
     router.get('/file/<path|.*>', (Request request, String path) {
       final decodedPath = Uri.decodeComponent(path);
-
-      try {
-        final file = report.files.firstWhere(
-          (f) => f.path == decodedPath,
-        );
-
-        final html = htmlGenerator.generateFileDetail(file, report);
-        return Response.ok(html, headers: {'Content-Type': 'text/html'});
-      } catch (e) {
+      final file = filesByPath[decodedPath];
+      if (file == null) {
         return Response.notFound('File not found: $decodedPath');
       }
+      final html = htmlGenerator.generateFileDetail(file, report);
+      return Response.ok(html, headers: {'Content-Type': 'text/html'});
     });
 
+    return router.call;
+  }
+
+  /// Starts a local web server on [port] serving an interactive HTML view
+  /// of the given [report].
+  ///
+  /// If [port] is already in use, the next [portRetries] ports are tried and
+  /// then any free port. Pass `0` to always pick a free port. Read the port
+  /// actually used from the returned server's [HttpServer.port].
+  ///
+  /// Optionally accepts custom [thresholds] for coverage color coding.
+  /// Opens the report in the default browser unless [openBrowser] is false.
+  ///
+  /// Returns the [HttpServer] instance for lifecycle management.
+  Future<HttpServer> startServer(
+    CoverageReport report,
+    int port, {
+    CoverageThresholds? thresholds,
+    bool openBrowser = true,
+    bool logRequests = true,
+  }) async {
+    var pipeline = const Pipeline();
+    if (logRequests) {
+      pipeline = pipeline.addMiddleware(shelf.logRequests());
+    }
     final handler =
-        const Pipeline().addMiddleware(logRequests()).addHandler(router.call);
+        pipeline.addHandler(buildHandler(report, thresholds: thresholds));
 
-    final server = await io.serve(handler, 'localhost', port);
+    final server = await _serveOnFreePort(handler, port);
 
+    if (openBrowser) {
+      await _openBrowser('http://localhost:${server.port}');
+    }
+
+    return server;
+  }
+
+  Future<HttpServer> _serveOnFreePort(Handler handler, int port) async {
+    if (port != 0) {
+      for (var candidate = port; candidate <= port + portRetries; candidate++) {
+        if (candidate > 65535) break;
+        try {
+          return await io.serve(handler, 'localhost', candidate);
+        } on SocketException {
+          // Port busy: try the next one.
+        }
+      }
+    }
+    return io.serve(handler, 'localhost', 0);
+  }
+
+  Future<void> _openBrowser(String url) async {
     try {
       if (Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', 'http://localhost:$port']);
+        await Process.run('cmd', ['/c', 'start', url]);
       } else if (Platform.isMacOS) {
-        await Process.run('open', ['http://localhost:$port']);
+        await Process.run('open', [url]);
       } else if (Platform.isLinux) {
-        await Process.run('xdg-open', ['http://localhost:$port']);
+        await Process.run('xdg-open', [url]);
       }
     } catch (e) {
       print('Could not open browser automatically: $e');
     }
-
-    return server;
   }
 }

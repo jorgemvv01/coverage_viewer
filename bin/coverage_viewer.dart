@@ -16,6 +16,10 @@ void main(List<String> arguments) async {
     ..addOption('medium',
         defaultsTo: '60',
         help: 'Minimum coverage % for orange (medium) threshold')
+    ..addFlag('open',
+        defaultsTo: true,
+        help: 'Open the report in the default browser '
+            '(use --no-open on CI or remote machines)')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show usage');
 
   try {
@@ -55,8 +59,6 @@ void main(List<String> arguments) async {
     final report = viewer.parseLcov(content);
 
     print('Total files: ${report.files.length}');
-    print('Starting server on http://localhost:$port');
-    print('Press Ctrl+C to stop');
 
     late HttpServer server;
 
@@ -76,7 +78,17 @@ void main(List<String> arguments) async {
       });
     }
 
-    server = await viewer.startServer(report, port, thresholds: thresholds);
+    server = await viewer.startServer(
+      report,
+      port,
+      thresholds: thresholds,
+      openBrowser: results['open'] as bool,
+    );
+    if (port != 0 && server.port != port) {
+      print('Port $port is busy, using ${server.port} instead');
+    }
+    print('Serving report on http://localhost:${server.port}');
+    print('Press Ctrl+C to stop');
   } catch (e) {
     print('Error: $e');
     exit(1);
