@@ -6,6 +6,7 @@ import 'package:shelf_router/shelf_router.dart';
 import 'package:coverage_viewer/src/models/coverage_report.dart';
 import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
 import 'package:coverage_viewer/src/parser/lcov_parser.dart';
+import 'package:coverage_viewer/src/export/static_exporter.dart';
 import 'package:coverage_viewer/src/generator/html_generator.dart';
 
 /// Main entry point for the coverage viewer.
@@ -20,6 +21,23 @@ class CoverageViewer {
   /// Parses LCOV-formatted [content] and returns a [CoverageReport].
   CoverageReport parseLcov(String content) {
     return LcovParser().parse(content);
+  }
+
+  /// Writes [report] as static HTML to [outputDir] and returns its
+  /// `index.html`.
+  ///
+  /// The pages link to each other with relative URLs, so the report works
+  /// when opened from disk, uploaded as a CI artifact or served by GitHub
+  /// Pages. [outputDir] must be new, empty or a previous export; otherwise a
+  /// [FileSystemException] is thrown and nothing is written.
+  Future<File> exportHtml(
+    CoverageReport report,
+    String outputDir, {
+    CoverageThresholds? thresholds,
+    String? sourceRoot,
+  }) {
+    return StaticExporter(thresholds: thresholds, sourceRoot: sourceRoot)
+        .export(report, outputDir);
   }
 
   /// Builds the shelf [Handler] that serves the HTML report.

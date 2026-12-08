@@ -19,6 +19,7 @@ A beautiful and modern web-based coverage report viewer for Dart and Flutter pro
 - **Line-by-line details** - See exactly which lines are covered, not covered, or not tracked
 - **Generated code excluded by default** - `*.g.dart`, `*.freezed.dart`, `*.mocks.dart` and friends don't skew your numbers, and you can add your own `--exclude` globs
 - **CI quality gate** - `--fail-under 80 --no-serve` fails the build when coverage drops
+- **Static HTML export** - `--output build/coverage` writes a self-contained report you can open from disk, upload as a CI artifact or publish on GitHub Pages
 - **Works with CI and monorepo paths** - `--root` finds your sources even when the LCOV file has absolute paths from another machine
 - **Cross-platform** - Works on Windows, macOS, and Linux
 - **Auto-launch browser** - Automatically opens the report in your default browser, and picks another port if yours is busy
@@ -106,6 +107,7 @@ dart run coverage_viewer
 | `--root` | `-r` | current directory | Project directory used to find the source files |
 | `--exclude` | `-e` | - | Glob of files to leave out (repeatable) |
 | `--[no-]default-excludes` | - | on | Exclude generated code (see below) |
+| `--output` | `-o` | - | Write the report as static HTML to this directory and exit |
 | `--fail-under` | - | - | Exit with code 1 if total coverage is below this % |
 | `--[no-]serve` | - | on | Start the web server; `--no-serve` only prints the summary |
 | `--port` | `-p` | `8080` | Port for the web server (falls back to a free one if busy) |
@@ -142,6 +144,23 @@ Total files: 42
 Coverage: 76.31% (1840/2411 lines)
 FAILED: coverage 76.31% is below the minimum of 80%
 ```
+
+### Keep the HTML report as an artifact
+
+`--output` writes the report before checking `--fail-under`, so you get it even when the gate fails:
+
+```yaml
+- run: flutter test --coverage
+- run: dart pub global activate coverage_viewer
+- run: coverage_viewer --output coverage/html --fail-under 80
+- uses: actions/upload-artifact@v4
+  if: always()
+  with:
+    name: coverage-report
+    path: coverage/html
+```
+
+The export is plain HTML with relative links, so it can also be published with GitHub Pages. `--output` only writes to a new or empty directory, or to one it exported before, so it never mixes the report with unrelated files.
 
 ## Programmatic usage
 
@@ -183,6 +202,13 @@ void main() async {
   final server = await viewer.startServer(report, 8080, thresholds: thresholds);
   print('Serving on http://localhost:${server.port}');
 }
+```
+
+### Static export (programmatic)
+
+```dart
+final index = await CoverageViewer().exportHtml(report, 'build/coverage');
+print('Open ${index.path}');
 ```
 
 ### Excluding files (programmatic)

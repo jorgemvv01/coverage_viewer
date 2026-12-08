@@ -1,3 +1,8 @@
+## Unreleased
+
+- **New:** `--output`/`-o` and `CoverageViewer.exportHtml` write the report as static HTML (index plus one page per file, relative links) to open from disk, upload as a CI artifact or publish on GitHub Pages. The report is written before `--fail-under` is checked.
+- The "Back to overview" link works without JavaScript.
+
 ## 0.1.0
 
 ### Breaking changes

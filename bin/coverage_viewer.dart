@@ -30,6 +30,11 @@ void main(List<String> arguments) async {
     ..addOption('medium',
         defaultsTo: '60',
         help: 'Minimum coverage % for orange (medium) threshold')
+    ..addOption('output',
+        abbr: 'o',
+        valueHelp: 'dir',
+        help: 'Write the report as static HTML to this directory and exit '
+            'without serving (for CI artifacts or GitHub Pages)')
     ..addOption('fail-under',
         valueHelp: 'percent',
         help: 'Exit with code 1 (without serving) when total coverage is '
@@ -116,6 +121,22 @@ void main(List<String> arguments) async {
     print('Coverage: $percent% '
         '(${report.coveredLines}/${report.totalLines} lines)');
 
+    final outputPath = results['output'] as String?;
+    if (outputPath != null) {
+      try {
+        final index = await viewer.exportHtml(
+          report,
+          outputPath,
+          thresholds: thresholds,
+          sourceRoot: rootPath,
+        );
+        print('Report written to ${index.path}');
+      } on FileSystemException catch (e) {
+        print('Error: ${e.message}: ${e.path}');
+        exit(1);
+      }
+    }
+
     if (failUnder != null) {
       if (!report.meetsMinimum(failUnder)) {
         print('FAILED: coverage $percent% is below the minimum of '
@@ -125,7 +146,7 @@ void main(List<String> arguments) async {
       print('OK: coverage meets the minimum of ${_formatPercent(failUnder)}%');
     }
 
-    if (!(results['serve'] as bool)) {
+    if (outputPath != null || !(results['serve'] as bool)) {
       exit(0);
     }
 
