@@ -169,4 +169,55 @@ end_of_record
       expect(report.files.first.lineHits[2], 0);
     });
   });
+
+  group('LcovParser duplicate records', () {
+    test('merges records with the same SF path, summing hits', () {
+      const content = '''
+SF:lib/a.dart
+DA:1,1
+DA:2,0
+DA:3,0
+LF:3
+LH:1
+end_of_record
+SF:lib/b.dart
+DA:1,1
+LF:1
+LH:1
+end_of_record
+SF:lib/a.dart
+DA:2,2
+DA:3,0
+DA:4,1
+LF:3
+LH:2
+end_of_record
+''';
+      final report = LcovParser().parse(content);
+
+      expect(report.files.map((f) => f.path), ['lib/a.dart', 'lib/b.dart']);
+      final a = report.files.first;
+      expect(a.lineHits, {1: 1, 2: 2, 3: 0, 4: 1});
+      expect(a.totalLines, 4);
+      expect(a.coveredLines, 3);
+      expect(report.totalLines, 5);
+      expect(report.coveredLines, 4);
+    });
+
+    test('keeps the larger summary counts when there are no DA lines', () {
+      const content = '''
+SF:lib/a.dart
+LF:10
+LH:4
+end_of_record
+SF:lib/a.dart
+LF:10
+LH:6
+end_of_record
+''';
+      final a = LcovParser().parse(content).files.single;
+      expect(a.totalLines, 10);
+      expect(a.coveredLines, 6);
+    });
+  });
 }
