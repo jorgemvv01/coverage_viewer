@@ -34,3 +34,4 @@ migrate_working_dir/
 # (.pubignore replaces .gitignore for pub, so the rules above are copied here)
 CLAUDE.md
 resources/
+action.yml
