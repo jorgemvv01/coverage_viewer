@@ -5,7 +5,7 @@
 
 A beautiful and modern web-based coverage report viewer for Dart and Flutter projects. Transform your LCOV coverage reports into an interactive, hierarchical visualization with search capabilities and detailed line-by-line analysis.
 
-##  Demo:
+## Demo
 <img src="https://github.com/jorgemvv01/coverage_viewer/raw/main/resources/01.png" alt="Demo coverage viewer home"/>
 <img src="https://github.com/jorgemvv01/coverage_viewer/raw/main/resources/02.png" alt="Demo coverage viewer detail"/>
 
@@ -33,7 +33,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dev_dependencies:
-  coverage_viewer: ^0.0.1
+  coverage_viewer: ^0.0.2
 ```
 
 Then run:
@@ -77,7 +77,7 @@ coverage_viewer --input path/to/custom.lcov
 coverage_viewer --port 9000
 
 # Combined options
-_coverage_viewer --input coverage/lcov.info --port 3000
+coverage_viewer --input coverage/lcov.info --port 3000
 
 # Custom coverage thresholds
 coverage_viewer --high 90 --medium 70
@@ -109,17 +109,17 @@ dart run coverage_viewer
 You can also use the package programmatically in your Dart code:
 
 ```dart
-import 'package:coverage_viewer/coverage_viewer.dart';
 import 'dart:io';
 
+import 'package:coverage_viewer/coverage_viewer.dart';
+
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final content = await rootBundle.loadString('coverage/lcov.info');
-  
+  final content = await File('coverage/lcov.info').readAsString();
+
   // Parse coverage
   final viewer = CoverageViewer();
   final report = viewer.parseLcov(content);
-  
+
   // Print statistics
   print('Total files: ${report.files.length}');
   print('Coverage: ${report.coveragePercent.toStringAsFixed(1)}%');
@@ -130,8 +130,9 @@ void main() async {
 ### Custom thresholds (programmatic)
 
 ```dart
-import 'package:coverage_viewer/coverage_viewer.dart';
 import 'dart:io';
+
+import 'package:coverage_viewer/coverage_viewer.dart';
 
 void main() async {
   final content = await File('coverage/lcov.info').readAsString();
