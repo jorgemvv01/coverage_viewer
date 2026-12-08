@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:args/args.dart';
 import 'package:coverage_viewer/coverage_viewer.dart';
+import 'package:coverage_viewer/src/utils/percent_formatter.dart';
 
 void main(List<String> arguments) async {
   final parser = ArgParser()
@@ -111,12 +112,12 @@ void main(List<String> arguments) async {
       print('Excluded files: $excludedCount');
     }
     print('Total files: ${report.files.length}');
-    final percent = report.coveragePercent.toStringAsFixed(2);
+    final percent = formatPercent(report.coveredLines, report.totalLines);
     print('Coverage: $percent% '
         '(${report.coveredLines}/${report.totalLines} lines)');
 
     if (failUnder != null) {
-      if (report.coveragePercent < failUnder) {
+      if (!report.meetsMinimum(failUnder)) {
         print('FAILED: coverage $percent% is below the minimum of '
             '${_formatPercent(failUnder)}%');
         exit(1);

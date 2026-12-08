@@ -340,6 +340,31 @@ void main() {
         expect(result.stdout.toString(), contains('minimum of 75.5%'));
       });
 
+      test('passes when coverage exactly equals the minimum', () async {
+        // 29 of 100 lines: 29 / 100 * 100 is 28.999999999999996 as a double.
+        final exact = File('${tempDir.path}/exact.lcov');
+        await exact.writeAsString([
+          'SF:lib/a.dart',
+          for (var i = 1; i <= 100; i++) 'DA:$i,${i <= 29 ? 1 : 0}',
+          'LF:100',
+          'LH:29',
+          'end_of_record',
+        ].join('\n'));
+
+        final result = await Process.run('dart', [
+          'run',
+          executablePath,
+          '-i',
+          exact.path,
+          '--fail-under',
+          '29',
+          '--no-serve',
+        ]);
+        expect(result.stdout.toString(), contains('Coverage: 29.00%'));
+        expect(result.stdout.toString(), contains('OK: coverage meets'));
+        expect(result.exitCode, 0);
+      });
+
       test('rejects values outside 0-100', () async {
         for (final value in ['abc', '-1', '101']) {
           final result = await run(['--fail-under', value, '--no-serve']);
