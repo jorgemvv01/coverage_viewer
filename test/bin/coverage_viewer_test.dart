@@ -291,6 +291,61 @@ void main() {
       });
     });
 
+    group('output', () {
+      late Directory out;
+
+      setUp(() async {
+        out = await Directory.systemTemp.createTemp('coverage_out_');
+        addTearDown(() => out.delete(recursive: true));
+      });
+
+      test('exports static HTML and exits without serving', () async {
+        final lcov = await writeLcov(oneFile);
+        final dir = '${out.path}/report';
+        final result = await Process.run(
+            'dart', ['run', executablePath, '-i', lcov.path, '-o', dir]);
+
+        expect(result.exitCode, 0);
+        expect(result.stdout.toString(), contains('Report written to'));
+        expect(result.stdout.toString(), isNot(contains('Serving report')));
+        expect(File('$dir/index.html').existsSync(), isTrue);
+        expect(File('$dir/files/lib_test.dart.html').existsSync(), isTrue);
+      });
+
+      test('still writes the report when --fail-under fails', () async {
+        final lcov = await writeLcov(
+            'SF:lib/a.dart\nDA:1,1\nDA:2,0\nLF:2\nLH:1\nend_of_record\n');
+        final dir = '${out.path}/report';
+        final result = await Process.run('dart', [
+          'run',
+          executablePath,
+          '-i',
+          lcov.path,
+          '--output',
+          dir,
+          '--fail-under',
+          '80',
+        ]);
+
+        expect(result.exitCode, 1);
+        expect(result.stdout.toString(), contains('FAILED'));
+        expect(File('$dir/index.html').existsSync(), isTrue);
+      });
+
+      test('refuses a non-empty directory it did not create', () async {
+        final lcov = await writeLcov(oneFile);
+        await File('${out.path}/keep.txt').writeAsString('mine');
+
+        final result = await Process.run(
+            'dart', ['run', executablePath, '-i', lcov.path, '-o', out.path]);
+
+        expect(result.exitCode, 1);
+        expect(result.stdout.toString(),
+            contains('Error: Output directory is not empty'));
+        expect(File('${out.path}/keep.txt').readAsStringSync(), 'mine');
+      });
+    });
+
     test('should show --open option in help', () async {
       final result = await Process.run(
         'dart',
