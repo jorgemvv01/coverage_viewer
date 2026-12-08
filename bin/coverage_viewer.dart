@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:args/args.dart';
 import 'package:coverage_viewer/coverage_viewer.dart';
+import 'package:coverage_viewer/src/reporting/github_actions_reporter.dart';
 import 'package:coverage_viewer/src/utils/percent_formatter.dart';
 
 void main(List<String> arguments) async {
@@ -39,6 +40,10 @@ void main(List<String> arguments) async {
         valueHelp: 'percent',
         help: 'Exit with code 1 (without serving) when total coverage is '
             'below this percentage. Handy as a CI quality gate')
+    ..addFlag('github-actions',
+        negatable: false,
+        help: 'Write a job summary to \$GITHUB_STEP_SUMMARY, step outputs to '
+            '\$GITHUB_OUTPUT and an error annotation when --fail-under fails')
     ..addFlag('serve',
         defaultsTo: true,
         help: 'Start the web server. Use --no-serve to only print the '
@@ -122,6 +127,7 @@ void main(List<String> arguments) async {
         '(${report.coveredLines}/${report.totalLines} lines)');
 
     final outputPath = results['output'] as String?;
+    String? reportPath;
     if (outputPath != null) {
       try {
         final index = await viewer.exportHtml(
@@ -130,11 +136,16 @@ void main(List<String> arguments) async {
           thresholds: thresholds,
           sourceRoot: rootPath,
         );
+        reportPath = index.path;
         print('Report written to ${index.path}');
       } on FileSystemException catch (e) {
         print('Error: ${e.message}: ${e.path}');
         exit(1);
       }
+    }
+
+    if (results['github-actions'] as bool) {
+      await _writeGitHubActions(report, failUnder, reportPath);
     }
 
     if (failUnder != null) {
@@ -184,4 +195,38 @@ void main(List<String> arguments) async {
     print('Error: $e');
     exit(1);
   }
+}
+
+Future<void> _writeGitHubActions(
+  CoverageReport report,
+  double? minimum,
+  String? reportPath,
+) async {
+  final reporter = GitHubActionsReporter();
+  final env = Platform.environment;
+
+  final summaryPath = env['GITHUB_STEP_SUMMARY'];
+  if (summaryPath == null || summaryPath.isEmpty) {
+    print('Warning: GITHUB_STEP_SUMMARY is not set, skipping the job summary');
+  } else {
+    await File(summaryPath).writeAsString(
+      reporter.summaryMarkdown(report,
+          minimum: minimum, reportPath: reportPath),
+      mode: FileMode.append,
+    );
+  }
+
+  final outputPath = env['GITHUB_OUTPUT'];
+  if (outputPath == null || outputPath.isEmpty) {
+    print('Warning: GITHUB_OUTPUT is not set, skipping step outputs');
+  } else {
+    await File(outputPath).writeAsString(
+      reporter.outputsFileContent(
+          reporter.outputs(report, minimum: minimum, reportPath: reportPath)),
+      mode: FileMode.append,
+    );
+  }
+
+  final annotation = reporter.failureAnnotation(report, minimum);
+  if (annotation != null) print(annotation);
 }
