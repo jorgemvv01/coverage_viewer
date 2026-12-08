@@ -146,7 +146,7 @@ void main() {
             .then((f) => f.writeAsString('void hello() {}'));
 
         final file = FileReport(
-          path: '/ci/build/lib/hello.dart',
+          path: 'lib/hello.dart',
           lineHits: {1: 1},
           totalLines: 1,
           coveredLines: 1,
@@ -156,6 +156,28 @@ void main() {
 
         expect(html, contains('void hello() {}'));
         expect(html, isNot(contains('Source file not found')));
+        expect(html, isNot(contains('matched by its path')));
+      });
+
+      test('flags an approximate match and names the file shown', () async {
+        final root = await Directory.systemTemp.createTemp('gen_root_');
+        addTearDown(() => root.delete(recursive: true));
+        await File('${root.path}/lib/hello.dart')
+            .create(recursive: true)
+            .then((f) => f.writeAsString('void hello() {}'));
+
+        final file = FileReport(
+          path: '/ci/build/lib/hello.dart',
+          lineHits: {1: 1},
+          totalLines: 1,
+          coveredLines: 1,
+        );
+        final html = HtmlGenerator(sourceRoot: root.path)
+            .generateFileDetail(file, CoverageReport([file]));
+
+        expect(html, contains('void hello() {}'));
+        expect(html, contains('matched by its path'));
+        expect(html, contains('hello.dart</code>'));
       });
 
       test('explains how to fix a missing source file', () {

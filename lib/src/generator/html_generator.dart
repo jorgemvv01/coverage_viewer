@@ -227,17 +227,27 @@ class HtmlGenerator {
 
   String generateFileDetail(FileReport file, CoverageReport report) {
     String? sourceCode;
+    ResolvedSource? source;
     try {
-      sourceCode = _sourceResolver.resolve(file.path)?.readAsStringSync();
+      source = _sourceResolver.resolve(file.path);
+      sourceCode = source?.file.readAsStringSync();
     } catch (e) {
       sourceCode = '// Error reading file: $e';
     }
-    final missingSource = sourceCode == null
-        ? '<div class="source-missing">Source file not found: '
-            '${_escapeHtml(file.path)}. If the report was generated on '
-            'another machine, run coverage_viewer from the project root or '
-            'pass <code>--root &lt;project dir&gt;</code>.</div>'
-        : '';
+    final String sourceNotice;
+    if (sourceCode == null) {
+      sourceNotice = '<div class="source-missing">Source file not found: '
+          '${_escapeHtml(file.path)}. If the report was generated on '
+          'another machine, run coverage_viewer from the project root or '
+          'pass <code>--root &lt;project dir&gt;</code>.</div>';
+    } else if (source != null && source.approximate) {
+      sourceNotice = '<div class="source-missing">Showing '
+          '<code>${_escapeHtml(source.file.path)}</code>, matched by its '
+          'path inside the package. If this is not the right file, pass '
+          '<code>--root &lt;project dir&gt;</code>.</div>';
+    } else {
+      sourceNotice = '';
+    }
 
     final lines = sourceCode?.split('\n') ?? [];
     final linesHtml = <String>[];
@@ -307,7 +317,7 @@ class HtmlGenerator {
             <span class="legend-item"><span class="legend-box line-not-tracked"></span> Not Tracked</span>
           </div>
 
-          $missingSource
+          $sourceNotice
           <div class="code-wrapper">
             <table class="source-table" role="table">
               <tbody>
