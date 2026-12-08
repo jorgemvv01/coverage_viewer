@@ -4,7 +4,7 @@
 /// color-coded coverage indicators and hierarchical folder navigation.
 library coverage_viewer;
 
-export 'src/coverage_viewer.dart';
+export 'src/coverage_viewer.dart' hide isAddressInUse;
 export 'src/models/coverage_filter.dart';
 export 'src/models/coverage_report.dart';
 export 'src/models/coverage_thresholds.dart';

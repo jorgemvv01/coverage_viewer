@@ -101,8 +101,10 @@ class CoverageViewer {
         if (candidate > 65535) break;
         try {
           return await io.serve(handler, 'localhost', candidate);
-        } on SocketException {
-          // Port busy: try the next one.
+        } on SocketException catch (e) {
+          // Only a busy port is worth retrying; permission errors and the
+          // like are reported as they are.
+          if (!isAddressInUse(e)) rethrow;
         }
       }
     }
@@ -122,4 +124,21 @@ class CoverageViewer {
       print('Could not open browser automatically: $e');
     }
   }
+}
+
+/// Error codes for "address already in use" on Linux (98), macOS (48) and
+/// Windows (10048, WSAEADDRINUSE).
+const _addressInUseCodes = {98, 48, 10048};
+
+/// Whether [error] means the port is already taken.
+///
+/// Also covers the Dart VM's own error when the port is already bound by the
+/// same process ("The shared flag to bind() needs to be `true`..."), which
+/// carries no OS error code.
+bool isAddressInUse(SocketException error) {
+  final text = '${error.message} ${error.osError?.message ?? ''}'.toLowerCase();
+  if (text.contains('address already in use') || text.contains('shared flag')) {
+    return true;
+  }
+  return _addressInUseCodes.contains(error.osError?.errorCode);
 }

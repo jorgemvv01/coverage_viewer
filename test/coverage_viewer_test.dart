@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:coverage_viewer/coverage_viewer.dart';
+import 'package:coverage_viewer/src/coverage_viewer.dart' show isAddressInUse;
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
@@ -77,6 +78,42 @@ void main() {
       addTearDown(() => server.close(force: true));
 
       expect(server.port, greaterThan(0));
+    });
+  });
+
+  group('isAddressInUse', () {
+    test('recognizes address-in-use codes on every OS', () {
+      for (final code in [98, 48, 10048]) {
+        expect(
+            isAddressInUse(SocketException('bind', osError: OSError('', code))),
+            isTrue,
+            reason: '$code');
+      }
+    });
+
+    test('does not treat permission errors as a busy port', () {
+      // EACCES on Linux/macOS.
+      expect(isAddressInUse(SocketException('bind', osError: OSError('', 13))),
+          isFalse);
+    });
+
+    test('falls back to the message when there is no OS error', () {
+      expect(isAddressInUse(const SocketException('Address already in use')),
+          isTrue);
+      expect(
+          isAddressInUse(const SocketException('Permission denied')), isFalse);
+    });
+
+    test('a real busy port produces an address-in-use error', () async {
+      final blocker = await ServerSocket.bind('localhost', 0);
+      addTearDown(blocker.close);
+      try {
+        final second = await ServerSocket.bind('localhost', blocker.port);
+        await second.close();
+        markTestSkipped('This OS allowed binding the same port twice.');
+      } on SocketException catch (e) {
+        expect(isAddressInUse(e), isTrue, reason: '$e');
+      }
     });
   });
 }
