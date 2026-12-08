@@ -25,16 +25,16 @@ class SourceResolver {
     final normalized = lcovPath.replaceAll('\\', '/');
     final context = p.Context(style: p.Style.posix);
 
-    if (context.isAbsolute(normalized) || p.isAbsolute(lcovPath)) {
+    final parts = context.split(normalized).where((s) => s != '/').toList();
+    final isAbsolute = context.isAbsolute(normalized) || p.isAbsolute(lcovPath);
+
+    if (isAbsolute) {
       final direct = File(lcovPath);
       if (direct.existsSync()) return direct;
-    } else {
-      final joined = File(p.join(root, normalized));
-      if (joined.existsSync()) return joined;
     }
 
-    final parts = context.split(normalized).where((s) => s != '/').toList();
-    for (var i = 1; i < parts.length; i++) {
+    // Join segment by segment so the result uses the platform separator.
+    for (var i = isAbsolute ? 1 : 0; i < parts.length; i++) {
       final candidate = File(p.joinAll([root, ...parts.sublist(i)]));
       if (candidate.existsSync()) return candidate;
     }
