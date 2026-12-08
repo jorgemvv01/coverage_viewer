@@ -140,10 +140,10 @@ void main(List<String> arguments) async {
     if (failUnder != null) {
       if (!report.meetsMinimum(failUnder)) {
         print('FAILED: coverage $percent% is below the minimum of '
-            '${_formatPercent(failUnder)}%');
+            '${formatMinimum(failUnder)}%');
         exit(1);
       }
-      print('OK: coverage meets the minimum of ${_formatPercent(failUnder)}%');
+      print('OK: coverage meets the minimum of ${formatMinimum(failUnder)}%');
     }
 
     if (outputPath != null || !(results['serve'] as bool)) {
@@ -185,6 +185,3 @@ void main(List<String> arguments) async {
     exit(1);
   }
 }
-
-String _formatPercent(double value) =>
-    value == value.roundToDouble() ? value.toInt().toString() : '$value';

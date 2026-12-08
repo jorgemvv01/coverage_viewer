@@ -24,4 +24,15 @@ void main() {
       expect(formatPercent(0, 0), '0.00');
     });
   });
+
+  group('formatMinimum', () {
+    test('drops .0 from whole numbers', () {
+      expect(formatMinimum(80), '80');
+      expect(formatMinimum(0), '0');
+    });
+
+    test('keeps decimals', () {
+      expect(formatMinimum(75.5), '75.5');
+    });
+  });
 }

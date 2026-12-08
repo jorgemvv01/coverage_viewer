@@ -11,3 +11,7 @@ String formatPercent(int covered, int total) {
   final fraction = (hundredths % 100).toString().padLeft(2, '0');
   return '$whole.$fraction';
 }
+
+/// Formats a user-given minimum percentage: `80` for 80.0, `75.5` for 75.5.
+String formatMinimum(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : '$value';
