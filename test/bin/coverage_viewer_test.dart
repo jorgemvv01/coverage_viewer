@@ -346,6 +346,76 @@ void main() {
       });
     });
 
+    group('github-actions', () {
+      late Directory dir;
+      late File summary;
+      late File outputs;
+
+      setUp(() async {
+        dir = await Directory.systemTemp.createTemp('coverage_gha_');
+        addTearDown(() => dir.delete(recursive: true));
+        summary = File('${dir.path}/summary.md');
+        outputs = File('${dir.path}/outputs.txt');
+        await summary.writeAsString('previous step\n');
+      });
+
+      Future<ProcessResult> run(List<String> args, {bool withEnv = true}) =>
+          Process.run(
+            'dart',
+            ['run', executablePath, ...args, '--github-actions', '--no-serve'],
+            environment: withEnv
+                ? {
+                    'GITHUB_STEP_SUMMARY': summary.path,
+                    'GITHUB_OUTPUT': outputs.path,
+                  }
+                : {'GITHUB_STEP_SUMMARY': '', 'GITHUB_OUTPUT': ''},
+          );
+
+      test('appends a summary and writes outputs', () async {
+        final lcov = await writeLcov(
+            'SF:lib/a.dart\nDA:1,1\nDA:2,0\nLF:2\nLH:1\nend_of_record\n');
+        final result = await run(['-i', lcov.path, '--fail-under', '40']);
+
+        expect(result.exitCode, 0, reason: '${result.stdout}');
+        final md = summary.readAsStringSync();
+        expect(md, startsWith('previous step\n'), reason: 'appends');
+        expect(md, contains('## Coverage: 50.00%'));
+        expect(md, contains('✅ Passed'));
+        final out = outputs.readAsStringSync();
+        expect(out, contains('coverage=50.00\n'));
+        expect(out, contains('passed=true\n'));
+        expect(out, contains('report=\n'));
+      });
+
+      test('annotates and reports the export when below the minimum', () async {
+        final lcov = await writeLcov(
+            'SF:lib/a.dart\nDA:1,1\nDA:2,0\nLF:2\nLH:1\nend_of_record\n');
+        final html = '${dir.path}/html';
+        final result =
+            await run(['-i', lcov.path, '--fail-under', '80', '-o', html]);
+
+        expect(result.exitCode, 1);
+        expect(
+            result.stdout.toString(),
+            contains('::error title=Coverage below minimum::Coverage 50.00% '
+                'is below the minimum of 80%'));
+        final out = outputs.readAsStringSync();
+        expect(out, contains('passed=false\n'));
+        expect(out, contains('index.html'));
+        expect(summary.readAsStringSync(), contains('❌ Below minimum'));
+      });
+
+      test('warns instead of failing outside GitHub Actions', () async {
+        final lcov = await writeLcov(oneFile);
+        final result = await run(['-i', lcov.path], withEnv: false);
+
+        expect(result.exitCode, 0);
+        expect(result.stdout.toString(),
+            contains('GITHUB_STEP_SUMMARY is not set'));
+        expect(result.stdout.toString(), contains('GITHUB_OUTPUT is not set'));
+      });
+    });
+
     test('should show --open option in help', () async {
       final result = await Process.run(
         'dart',

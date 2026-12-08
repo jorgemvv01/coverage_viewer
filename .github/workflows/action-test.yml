@@ -1,0 +1,65 @@
+name: Action test
+
+# Runs the composite action from this repository (uses: ./) against the
+# sample LCOV file (41 files, 83.83% coverage).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  action:
+    name: Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Passing check with report and excludes
+        id: pass
+        uses: ./
+        with:
+          lcov: example/sample_project/coverage/lcov.info
+          fail-under: '80'
+          output: build/coverage-html
+          exclude: |
+            lib/features/auth/**
+
+      - name: Verify passing outputs
+        shell: bash
+        env:
+          PASSED: ${{ steps.pass.outputs.passed }}
+          COVERAGE: ${{ steps.pass.outputs.coverage }}
+          FILES: ${{ steps.pass.outputs.files }}
+          REPORT: ${{ steps.pass.outputs.report }}
+        run: |
+          echo "passed=$PASSED coverage=$COVERAGE files=$FILES report=$REPORT"
+          test "$PASSED" = "true"
+          test -n "$COVERAGE"
+          test "$FILES" -lt 41   # the exclude removed the auth feature
+          test -f "$REPORT"
+          test -d build/coverage-html/files
+
+      - name: Failing check (expected to fail)
+        id: fail
+        continue-on-error: true
+        uses: ./
+        with:
+          lcov: example/sample_project/coverage/lcov.info
+          fail-under: '99'
+
+      - name: Verify the failing check failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.fail.outcome }}
+          PASSED: ${{ steps.fail.outputs.passed }}
+          COVERAGE: ${{ steps.fail.outputs.coverage }}
+        run: |
+          echo "outcome=$OUTCOME passed=$PASSED coverage=$COVERAGE"
+          test "$OUTCOME" = "failure"
+          test "$PASSED" = "false"
+          test "$COVERAGE" = "83.83"

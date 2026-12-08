@@ -1,0 +1,106 @@
+name: 'Coverage Viewer for Dart and Flutter'
+description: 'Check LCOV coverage of Dart and Flutter projects, fail under a minimum, and write a job summary and an HTML report.'
+author: 'Jorge Villarreal'
+branding:
+  icon: 'bar-chart-2'
+  color: 'green'
+
+inputs:
+  lcov:
+    description: 'Path to the LCOV file.'
+    default: 'coverage/lcov.info'
+  fail-under:
+    description: 'Fail the step when total coverage is below this percentage (0-100). Empty: never fail.'
+    default: ''
+  output:
+    description: 'Directory to write the static HTML report to (e.g. coverage/html). Empty: no report.'
+    default: ''
+  exclude:
+    description: 'Glob patterns of files to leave out, one per line.'
+    default: ''
+  default-excludes:
+    description: 'Exclude generated code (*.g.dart, *.freezed.dart, *.mocks.dart, ...). Set to false to keep it.'
+    default: 'true'
+  root:
+    description: 'Project directory used to find the source files listed in the LCOV file. Empty: the working directory.'
+    default: ''
+  high:
+    description: 'Minimum coverage % shown in green in the report.'
+    default: '80'
+  medium:
+    description: 'Minimum coverage % shown in orange in the report.'
+    default: '60'
+
+outputs:
+  coverage:
+    description: 'Total coverage percentage, two decimals (e.g. 83.83).'
+    value: ${{ steps.run.outputs.coverage }}
+  covered-lines:
+    description: 'Number of covered lines.'
+    value: ${{ steps.run.outputs.covered-lines }}
+  total-lines:
+    description: 'Number of tracked lines.'
+    value: ${{ steps.run.outputs.total-lines }}
+  files:
+    description: 'Number of files in the report, after excludes.'
+    value: ${{ steps.run.outputs.files }}
+  passed:
+    description: 'true when coverage meets fail-under (or no minimum was set).'
+    value: ${{ steps.run.outputs.passed }}
+  report:
+    description: 'Path to the HTML report index, when output is set.'
+    value: ${{ steps.run.outputs.report }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Look for Dart
+      id: dart
+      shell: bash
+      run: |
+        if command -v dart >/dev/null 2>&1; then
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "found=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up Dart
+      if: steps.dart.outputs.found != 'true'
+      uses: dart-lang/setup-dart@v1
+
+    - name: Install coverage_viewer
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      # Installed from the action's own source, so the tool always matches
+      # the action version.
+      run: dart pub global activate --source path "$ACTION_PATH" > /dev/null
+
+    - name: Check coverage
+      id: run
+      shell: bash
+      # Inputs are passed as environment variables, never interpolated into
+      # the script, so their values can't inject commands.
+      env:
+        INPUT_LCOV: ${{ inputs.lcov }}
+        INPUT_FAIL_UNDER: ${{ inputs.fail-under }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_EXCLUDE: ${{ inputs.exclude }}
+        INPUT_DEFAULT_EXCLUDES: ${{ inputs.default-excludes }}
+        INPUT_ROOT: ${{ inputs.root }}
+        INPUT_HIGH: ${{ inputs.high }}
+        INPUT_MEDIUM: ${{ inputs.medium }}
+      run: |
+        args=(--input "$INPUT_LCOV" --no-serve --github-actions
+              --high "$INPUT_HIGH" --medium "$INPUT_MEDIUM")
+        if [ -n "$INPUT_FAIL_UNDER" ]; then args+=(--fail-under "$INPUT_FAIL_UNDER"); fi
+        if [ -n "$INPUT_OUTPUT" ]; then args+=(--output "$INPUT_OUTPUT"); fi
+        if [ -n "$INPUT_ROOT" ]; then args+=(--root "$INPUT_ROOT"); fi
+        if [ "$INPUT_DEFAULT_EXCLUDES" = "false" ]; then args+=(--no-default-excludes); fi
+        while IFS= read -r pattern || [ -n "$pattern" ]; do
+          pattern="${pattern%$'\r'}"
+          pattern="${pattern#"${pattern%%[![:space:]]*}"}"
+          pattern="${pattern%"${pattern##*[![:space:]]}"}"
+          if [ -n "$pattern" ]; then args+=(--exclude "$pattern"); fi
+        done <<< "$INPUT_EXCLUDE"
+        dart pub global run coverage_viewer "${args[@]}"
