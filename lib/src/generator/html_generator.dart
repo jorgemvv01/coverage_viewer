@@ -3,13 +3,33 @@ import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
 import 'package:coverage_viewer/src/utils/date_formatter.dart';
 import 'package:coverage_viewer/src/utils/source_resolver.dart';
 
+/// Builds the link from the index to a file's detail page.
+typedef FileHrefBuilder = String Function(FileReport file);
+
+String _serverFileHref(FileReport file) =>
+    '/file/${Uri.encodeComponent(file.path)}';
+
 class HtmlGenerator {
   final CoverageThresholds _thresholds;
   final SourceResolver _sourceResolver;
+  final FileHrefBuilder _fileHref;
+  final String _indexHref;
 
-  HtmlGenerator({CoverageThresholds? thresholds, String? sourceRoot})
-      : _thresholds = thresholds ?? CoverageThresholds(),
-        _sourceResolver = SourceResolver(root: sourceRoot);
+  /// Creates a generator.
+  ///
+  /// [fileHref] and [indexHref] control the links between pages. The
+  /// defaults match the routes of the local server; a static export passes
+  /// relative links instead.
+  HtmlGenerator({
+    CoverageThresholds? thresholds,
+    String? sourceRoot,
+    FileHrefBuilder? fileHref,
+    String indexHref = '/',
+  })  : _thresholds = thresholds ?? CoverageThresholds(),
+        _sourceResolver = SourceResolver(root: sourceRoot),
+        _fileHref = fileHref ?? _serverFileHref,
+        _indexHref = indexHref;
+
   String generateIndex(CoverageReport report) {
     final tree = report.folderTree;
     final treeHtml = _generateTreeHtml(tree, 0);
@@ -149,12 +169,12 @@ class HtmlGenerator {
 
       for (final file in sortedFiles) {
         final fileColor = _thresholds.colorFor(file.coveragePercent);
-        final encodedPath = Uri.encodeComponent(file.path);
+        final href = _escapeHtml(_fileHref(file));
 
         buffer.write('''
           <div class="file-item" data-search="${_escapeHtml(file.fileName)} ${_escapeHtml(file.path)}">
             <span class="file-icon" aria-hidden="true">📄</span>
-            <a href="/file/$encodedPath" class="file-link">${_escapeHtml(file.fileName)}</a>
+            <a href="$href" class="file-link">${_escapeHtml(file.fileName)}</a>
             <span class="file-stats">
               <span class="stat-badge">${file.coveredLines}/${file.totalLines}</span>
               <span class="stat-badge coverage-badge" style="background-color: $fileColor;">
@@ -200,12 +220,12 @@ class HtmlGenerator {
 
       for (final file in sortedFiles) {
         final fileColor = _thresholds.colorFor(file.coveragePercent);
-        final encodedPath = Uri.encodeComponent(file.path);
+        final href = _escapeHtml(_fileHref(file));
 
         buffer.write('''
           <div class="file-item" data-search="${_escapeHtml(file.fileName)} ${_escapeHtml(file.path)}">
             <span class="file-icon" aria-hidden="true">📄</span>
-            <a href="/file/$encodedPath" class="file-link">${_escapeHtml(file.fileName)}</a>
+            <a href="$href" class="file-link">${_escapeHtml(file.fileName)}</a>
             <span class="file-stats">
               <span class="stat-badge">${file.coveredLines}/${file.totalLines}</span>
               <span class="stat-badge coverage-badge" style="background-color: $fileColor;">
@@ -292,7 +312,7 @@ class HtmlGenerator {
       </head>
       <body>
         <div class="container file-detail">
-          <a href="#" onclick="if (document.referrer) { history.back(); } else { window.location.href='/'; } return false;">
+          <a href="${_escapeHtml(_indexHref)}" onclick="if (document.referrer) { history.back(); return false; }">
             ← Back to overview
           </a>
           
