@@ -8,7 +8,8 @@ import 'coverage_report.dart';
 /// Patterns use the `glob` syntax (`*`, `**`, `?`, `{a,b}`, `[abc]`) with
 /// `/` as the separator, also on Windows. A pattern is matched against the
 /// whole LCOV path and against every trailing part of it, so `lib/gen/**`
-/// also excludes `/home/runner/work/app/lib/gen/x.dart`.
+/// also excludes `/home/runner/work/app/lib/gen/x.dart`. Absolute patterns
+/// and patterns starting with `./` work too.
 ///
 /// ```dart
 /// final filter = CoverageFilter(exclude: ['lib/legacy/**']);
@@ -51,16 +52,27 @@ class CoverageFilter {
             if (useDefaults) ...defaultExcludes,
             ...exclude,
           ])
-            Glob(pattern.replaceAll('\\', '/'), context: p.posix),
+            Glob(_normalizePattern(pattern), context: p.posix),
         ];
+
+  /// Uses `/` separators and drops a leading `./`, which never appears in
+  /// the paths being matched.
+  static String _normalizePattern(String pattern) {
+    var normalized = pattern.replaceAll('\\', '/');
+    while (normalized.startsWith('./')) {
+      normalized = normalized.substring(2);
+    }
+    return normalized;
+  }
 
   /// Whether [path] matches any exclude pattern.
   bool isExcluded(String path) {
-    final parts = path
-        .replaceAll('\\', '/')
-        .split('/')
-        .where((s) => s.isNotEmpty)
-        .toList();
+    final normalized = path.replaceAll('\\', '/');
+    // The full path first, so absolute patterns (`/home/me/app/lib/**`)
+    // can match absolute paths.
+    if (_globs.any((g) => g.matches(normalized))) return true;
+
+    final parts = normalized.split('/').where((s) => s.isNotEmpty).toList();
     for (var i = 0; i < parts.length; i++) {
       final candidate = parts.sublist(i).join('/');
       if (_globs.any((g) => g.matches(candidate))) return true;

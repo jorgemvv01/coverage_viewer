@@ -61,6 +61,27 @@ void main() {
           isTrue);
     });
 
+    test('matches absolute patterns against absolute paths', () {
+      final filter = CoverageFilter(
+          exclude: ['/home/me/app/lib/legacy/**'], useDefaults: false);
+      expect(filter.isExcluded('/home/me/app/lib/legacy/x.dart'), isTrue);
+      expect(filter.isExcluded('/home/me/app/lib/core/x.dart'), isFalse);
+      expect(filter.isExcluded('/other/app/lib/legacy/x.dart'), isFalse);
+    });
+
+    test('matches absolute Windows patterns', () {
+      final filter = CoverageFilter(
+          exclude: [r'C:\src\app\lib\legacy\**'], useDefaults: false);
+      expect(filter.isExcluded(r'C:\src\app\lib\legacy\x.dart'), isTrue);
+    });
+
+    test('ignores a leading ./ in patterns', () {
+      final filter =
+          CoverageFilter(exclude: ['./lib/legacy/**'], useDefaults: false);
+      expect(filter.isExcluded('lib/legacy/x.dart'), isTrue);
+      expect(filter.isExcluded('/ci/app/lib/legacy/x.dart'), isTrue);
+    });
+
     test('matches Windows paths', () {
       final filter = CoverageFilter(exclude: ['lib/legacy/**']);
       expect(filter.isExcluded(r'C:\src\app\lib\legacy\x.dart'), isTrue);
