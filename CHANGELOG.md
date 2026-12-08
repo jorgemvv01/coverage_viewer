@@ -1,16 +1,25 @@
 ## 0.1.0
 
-- **New:** `--exclude`/`-e` glob patterns and `CoverageFilter` to leave files out of the report.
-- **New:** generated code (`*.g.dart`, `*.freezed.dart`, `*.mocks.dart`, `*.gr.dart`, `*.config.dart`, protobuf, plugin registrants, gen-l10n) is excluded by default; use `--no-default-excludes` to keep it.
-- **New:** `--fail-under <percent>` quality gate and `--no-serve` for CI.
-- **New:** `--root`/`-r` to find source files when the LCOV file has absolute (CI) or monorepo paths. The detail page explains how to fix a missing source.
-- **New:** `--[no-]open` to skip launching the browser.
-- **New:** `CoverageViewer.buildHandler` to embed or test the viewer without opening a socket.
-- The server falls back to a free port when the requested one is busy, and the CLI prints the URL actually served.
-- The CLI always prints the total coverage.
+### Breaking changes
+
+- **Generated code is excluded by default** (`*.g.dart`, `*.freezed.dart`, `*.mocks.dart`, `*.gr.dart`, `*.config.dart`, protobuf, plugin registrants, gen-l10n). Totals and percentages change for projects that have such files. Pass `--no-default-excludes`, or use `CoverageFilter(useDefaults: false)`, to get the old numbers.
+- **`CoverageViewer.startServer` no longer throws when the port is busy.** It tries the next ports and then any free port. Read the port actually used from the returned `HttpServer.port` instead of assuming the one you passed.
+- **Duplicate `SF:` records are merged.** When an LCOV file lists the same path more than once (concatenated tracefiles), the report now contains one `FileReport` per path with hits summed per line, instead of one entry per record.
+
+### New
+
+- `--exclude`/`-e` glob patterns and `CoverageFilter` to leave files out of the report. Patterns can be relative, absolute or start with `./`.
+- `--fail-under <percent>` quality gate and `--no-serve` for CI, plus `CoverageReport.meetsMinimum`.
+- `--root`/`-r` to find source files when the LCOV file has absolute (CI) or monorepo paths. The detail page explains how to fix a missing source, and says which file it shows when the match is approximate.
+- `--[no-]open` to skip launching the browser.
+- `CoverageViewer.buildHandler` to embed or test the viewer without opening a socket.
+
+### Improvements
+
+- The CLI prints the URL actually served and always prints the total coverage (truncated to two decimals, so it never looks like it meets a minimum it doesn't).
 - Removed the `intl` dependency.
 - Fixed the programmatic example in the README.
-- Added CI on Linux, macOS and Windows.
+- Added CI on Linux, macOS and Windows, and on the lowest supported SDK (Dart 3.0).
 
 ## 0.0.2
 
