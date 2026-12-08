@@ -1,6 +1,7 @@
 # Coverage viewer
 
 [![pub package](https://img.shields.io/pub/v/coverage_viewer.svg)](https://pub.dev/packages/coverage_viewer)
+[![CI](https://github.com/jorgemvv01/coverage_viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/jorgemvv01/coverage_viewer/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A beautiful and modern web-based coverage report viewer for Dart and Flutter projects. Transform your LCOV coverage reports into an interactive, hierarchical visualization with search capabilities and detailed line-by-line analysis.
