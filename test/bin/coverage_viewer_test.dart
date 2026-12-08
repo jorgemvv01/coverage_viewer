@@ -5,6 +5,50 @@ void main() {
   group('CLI executable', () {
     final executablePath = 'bin/coverage_viewer.dart';
 
+    /// Starts the CLI and waits until it prints the URL it serves on.
+    /// The process is killed when the test ends.
+    Future<(Process, String)> startServing(List<String> args) async {
+      final process = await Process.start(
+          'dart', ['run', executablePath, ...args, '--no-open']);
+      addTearDown(process.kill);
+      process.stderr.drain<void>();
+      final output = StringBuffer();
+      await process.stdout
+          .transform(SystemEncoding().decoder)
+          .map((chunk) => (output..write(chunk)).toString())
+          .firstWhere((text) => text.contains('Serving report on'))
+          .timeout(const Duration(seconds: 30));
+      return (process, output.toString());
+    }
+
+    Future<String> runUntilServing(List<String> args) async {
+      final (process, output) = await startServing(args);
+      process.kill();
+      return output;
+    }
+
+    int servedPort(String output) =>
+        int.parse(RegExp(r'Serving report on http://localhost:(\d+)')
+            .firstMatch(output)!
+            .group(1)!);
+
+    Future<int> freePort() async {
+      final socket = await ServerSocket.bind('localhost', 0);
+      final port = socket.port;
+      await socket.close();
+      return port;
+    }
+
+    Future<File> writeLcov(String content) async {
+      final dir = await Directory.systemTemp.createTemp('coverage_test_');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/test.lcov');
+      await file.writeAsString(content);
+      return file;
+    }
+
+    const oneFile = 'SF:lib/test.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n';
+
     test('should show help when --help flag is provided', () async {
       final result = await Process.run(
         'dart',
@@ -40,64 +84,18 @@ void main() {
     });
 
     test('should accept custom input path', () async {
-      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
-      final tempFile = File('${tempDir.path}/test.lcov');
-      await tempFile.writeAsString('''
-        SF:lib/test.dart
-        DA:1,1
-        LF:1
-        LH:1
-        end_of_record
-        ''');
-
-      final process = await Process.start(
-        'dart',
-        [
-          'run',
-          executablePath,
-          '--input',
-          tempFile.path,
-          '--port',
-          '0',
-          '--no-open'
-        ],
-      );
-
-      await Future.delayed(Duration(milliseconds: 500));
-
-      expect(process.pid, greaterThan(0));
-
-      process.kill();
-      await tempDir.delete(recursive: true);
+      final lcov = await writeLcov(oneFile);
+      final output =
+          await runUntilServing(['--input', lcov.path, '--port', '0']);
+      expect(output, contains('Reading coverage from: ${lcov.path}'));
+      expect(output, contains('Total files: 1'));
     });
 
     test('should accept custom port', () async {
-      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
-      final tempFile = File('${tempDir.path}/test.lcov');
-      await tempFile.writeAsString('''
-        SF:lib/test.dart
-        DA:1,1
-        LF:1
-        LH:1
-        end_of_record
-        ''');
-
-      final process = await Process.start(
-        'dart',
-        ['run', executablePath, '-i', tempFile.path, '-p', '9999', '--no-open'],
-      );
-
-      final outputLines = <String>[];
-      process.stdout
-          .transform(SystemEncoding().decoder)
-          .listen((line) => outputLines.add(line));
-
-      await Future.delayed(Duration(seconds: 3));
-      final output = outputLines.join('\n');
-      expect(output, contains('9999'));
-
-      process.kill();
-      await tempDir.delete(recursive: true);
+      final lcov = await writeLcov(oneFile);
+      final port = await freePort();
+      final output = await runUntilServing(['-i', lcov.path, '-p', '$port']);
+      expect(servedPort(output), port);
     });
 
     test('should handle invalid port number', () async {
@@ -111,110 +109,35 @@ void main() {
     });
 
     test('should parse arguments correctly with short flags', () async {
-      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
-      final tempFile = File('${tempDir.path}/test.lcov');
-      await tempFile.writeAsString('''
-        SF:lib/test.dart
-        DA:1,1
-        LF:1
-        LH:1
-        end_of_record
-        ''');
-
-      final process = await Process.start(
-        'dart',
-        ['run', executablePath, '-i', tempFile.path, '-p', '0', '--no-open'],
-      );
-
-      await Future.delayed(Duration(milliseconds: 500));
-      expect(process.pid, greaterThan(0));
-
-      process.kill();
-      await tempDir.delete(recursive: true);
+      final lcov = await writeLcov(oneFile);
+      final output = await runUntilServing(['-i', lcov.path, '-p', '0']);
+      expect(output, contains('Reading coverage from: ${lcov.path}'));
+      expect(servedPort(output), greaterThan(0));
     });
 
     test('should use default values when no arguments provided', () async {
       final coverageDir = Directory('coverage');
       final defaultFile = File('coverage/lcov.info');
+      final createdDir = !await coverageDir.exists();
+      final createdFile = !await defaultFile.exists();
+      if (createdDir) await coverageDir.create();
+      if (createdFile) await defaultFile.writeAsString(oneFile);
+      addTearDown(() async {
+        if (createdFile) await defaultFile.delete();
+        if (createdDir) await coverageDir.delete();
+      });
 
-      var createdDir = false;
-      var createdFile = false;
-
-      if (!await coverageDir.exists()) {
-        await coverageDir.create();
-        createdDir = true;
-      }
-
-      if (!await defaultFile.exists()) {
-        await defaultFile.writeAsString('''
-        SF:lib/test.dart
-        DA:1,1
-        LF:1
-        LH:1
-        end_of_record
-        ''');
-        createdFile = true;
-      }
-
-      final process = await Process.start(
-        'dart',
-        ['run', executablePath, '--port', '0', '--no-open'],
-      );
-
-      final outputLines = <String>[];
-      process.stdout
-          .transform(SystemEncoding().decoder)
-          .listen((line) => outputLines.add(line));
-
-      await Future.delayed(Duration(seconds: 3));
-
-      final output = outputLines.join('\n');
+      final output = await runUntilServing(['--port', '0']);
       expect(output, contains('Reading coverage from: coverage/lcov.info'));
-
-      process.kill();
-
-      if (createdFile) await defaultFile.delete();
-      if (createdDir) await coverageDir.delete();
     });
 
     test('should display total files count', () async {
-      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
-      final tempFile = File('${tempDir.path}/test.lcov');
-      await tempFile.writeAsString('''
-        SF:lib/file1.dart
-        DA:1,1
-        LF:1
-        LH:1
-        end_of_record
-        SF:lib/file2.dart
-        DA:1,1
-        LF:1
-        LH:1
-        end_of_record
-        SF:lib/file3.dart
-        DA:1,1
-        LF:1
-        LH:1
-        end_of_record
-        ''');
-
-      final process = await Process.start(
-        'dart',
-        ['run', executablePath, '-i', tempFile.path, '-p', '0', '--no-open'],
-      );
-
-      final outputLines = <String>[];
-      process.stdout
-          .transform(SystemEncoding().decoder)
-          .listen((line) => outputLines.add(line));
-
-      await Future.delayed(Duration(seconds: 3));
-
-      final output = outputLines.join('\n');
+      final lcov = await writeLcov([
+        for (final name in ['file1', 'file2', 'file3'])
+          'SF:lib/$name.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record',
+      ].join('\n'));
+      final output = await runUntilServing(['-i', lcov.path, '-p', '0']);
       expect(output, contains('Total files: 3'));
-
-      process.kill();
-      await tempDir.delete(recursive: true);
     });
 
     test('should show error when root directory does not exist', () async {
@@ -231,19 +154,6 @@ void main() {
       expect(result.stdout.toString(), contains('Root directory not found'));
       await tempDir.delete(recursive: true);
     });
-
-    Future<String> runUntilServing(List<String> args) async {
-      final process = await Process.start(
-          'dart', ['run', executablePath, ...args, '--no-open']);
-      final output = StringBuffer();
-      await process.stdout
-          .transform(SystemEncoding().decoder)
-          .map((chunk) => (output..write(chunk)).toString())
-          .firstWhere((text) => text.contains('Serving report on'))
-          .timeout(const Duration(seconds: 20));
-      process.kill();
-      return output.toString();
-    }
 
     group('excludes', () {
       late Directory tempDir;
@@ -392,41 +302,14 @@ void main() {
 
     test('should fall back to another port when the port is busy', () async {
       final blocker = await ServerSocket.bind('localhost', 0);
-      final busyPort = blocker.port;
-      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
-      final tempFile = File('${tempDir.path}/test.lcov');
-      await tempFile
-          .writeAsString('SF:lib/a.dart\nDA:1,1\nLF:1\nLH:1\nend_of_record\n');
+      addTearDown(blocker.close);
+      final lcov = await writeLcov(oneFile);
 
-      final process = await Process.start(
-        'dart',
-        [
-          'run',
-          executablePath,
-          '-i',
-          tempFile.path,
-          '-p',
-          '$busyPort',
-          '--no-open'
-        ],
-      );
-      final output = StringBuffer();
-      final served =
-          process.stdout.transform(SystemEncoding().decoder).map((chunk) {
-        output.write(chunk);
-        return output.toString();
-      }).firstWhere((text) => text.contains('Serving report on'));
-      await served.timeout(const Duration(seconds: 20));
+      final output =
+          await runUntilServing(['-i', lcov.path, '-p', '${blocker.port}']);
 
-      expect(output.toString(), contains('Port $busyPort is busy'));
-      final match =
-          RegExp(r'http://localhost:(\d+)').firstMatch(output.toString());
-      expect(match, isNotNull);
-      expect(int.parse(match!.group(1)!), isNot(busyPort));
-
-      process.kill();
-      await blocker.close();
-      await tempDir.delete(recursive: true);
+      expect(output, contains('Port ${blocker.port} is busy'));
+      expect(servedPort(output), isNot(blocker.port));
     });
 
     test('should show --high and --medium options in help', () async {
@@ -440,39 +323,29 @@ void main() {
       expect(result.stdout.toString(), contains('--medium'));
     });
 
-    test('should accept custom threshold options', () async {
-      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
-      final tempFile = File('${tempDir.path}/test.lcov');
-      await tempFile.writeAsString('''
-        SF:lib/test.dart
-        DA:1,1
-        LF:1
-        LH:1
-        end_of_record
-        ''');
+    test('should apply custom threshold options to the report', () async {
+      // 65% coverage: orange with the defaults (60/80), red with --medium 70.
+      final lcov = await writeLcov([
+        'SF:lib/a.dart',
+        for (var i = 1; i <= 20; i++) 'DA:$i,${i <= 13 ? 1 : 0}',
+        'LF:20',
+        'LH:13',
+        'end_of_record',
+      ].join('\n'));
 
-      final process = await Process.start(
-        'dart',
-        [
-          'run',
-          executablePath,
-          '-i',
-          tempFile.path,
-          '-p',
-          '0',
-          '--high',
-          '90',
-          '--medium',
-          '70',
-          '--no-open',
-        ],
-      );
+      final (_, output) = await startServing(
+          ['-i', lcov.path, '-p', '0', '--high', '90', '--medium', '70']);
 
-      await Future.delayed(Duration(milliseconds: 500));
-      expect(process.pid, greaterThan(0));
-
-      process.kill();
-      await tempDir.delete(recursive: true);
+      final client = HttpClient();
+      addTearDown(client.close);
+      final response = await (await client
+              .getUrl(Uri.parse('http://localhost:${servedPort(output)}/')))
+          .close();
+      final html = await response.transform(SystemEncoding().decoder).join();
+      expect(html, contains('65.0%'));
+      expect(html, contains('background-color: #e74c3c'),
+          reason: 'red with --medium 70');
+      expect(html, isNot(contains('background-color: #f39c12')));
     });
 
     test('should show error for invalid threshold values', () async {
