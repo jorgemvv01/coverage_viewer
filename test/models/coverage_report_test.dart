@@ -238,4 +238,37 @@ void main() {
       expect(libFolder?.children['features']?.children['auth']?.hasFiles, true);
     });
   });
+
+  group('CoverageReport.meetsMinimum', () {
+    CoverageReport reportWith(int covered, int total) => CoverageReport([
+          FileReport(
+            path: 'lib/a.dart',
+            lineHits: {},
+            totalLines: total,
+            coveredLines: covered,
+          ),
+        ]);
+
+    test('passes when coverage exactly equals the minimum', () {
+      // 29 / 100 * 100 == 28.999999999999996 as a double.
+      expect(reportWith(29, 100).coveragePercent, lessThan(29));
+      expect(reportWith(29, 100).meetsMinimum(29), isTrue);
+    });
+
+    test('fails just below the minimum', () {
+      expect(reportWith(79996, 100000).meetsMinimum(80), isFalse);
+      expect(reportWith(28, 100).meetsMinimum(29), isFalse);
+    });
+
+    test('supports decimal minimums', () {
+      expect(reportWith(755, 1000).meetsMinimum(75.5), isTrue);
+      expect(reportWith(754, 1000).meetsMinimum(75.5), isFalse);
+    });
+
+    test('treats an empty report as 0%', () {
+      final empty = CoverageReport([]);
+      expect(empty.meetsMinimum(0), isTrue);
+      expect(empty.meetsMinimum(1), isFalse);
+    });
+  });
 }

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:args/args.dart';
-import 'package:coverage_viewer/src/coverage_viewer.dart';
-import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
+import 'package:coverage_viewer/coverage_viewer.dart';
+import 'package:coverage_viewer/src/utils/percent_formatter.dart';
 
 void main(List<String> arguments) async {
   final parser = ArgParser()
@@ -9,6 +9,20 @@ void main(List<String> arguments) async {
         abbr: 'i',
         defaultsTo: 'coverage/lcov.info',
         help: 'Path to lcov.info file')
+    ..addOption('root',
+        abbr: 'r',
+        help: 'Project directory used to find the source files listed in '
+            'the LCOV file (defaults to the current directory)')
+    ..addMultiOption('exclude',
+        abbr: 'e',
+        splitCommas: false,
+        help: 'Glob of files to leave out of the report. Repeat it for '
+            'several patterns, e.g. -e "lib/legacy/**" -e "**/*.part.dart"')
+    ..addFlag('default-excludes',
+        defaultsTo: true,
+        help: 'Exclude generated code: *.g.dart, *.freezed.dart, '
+            '*.mocks.dart, *.gr.dart, *.config.dart, protobuf, '
+            'plugin registrants and gen-l10n files')
     ..addOption('port',
         abbr: 'p', defaultsTo: '8080', help: 'Port for the web server')
     ..addOption('high',
@@ -16,6 +30,18 @@ void main(List<String> arguments) async {
     ..addOption('medium',
         defaultsTo: '60',
         help: 'Minimum coverage % for orange (medium) threshold')
+    ..addOption('fail-under',
+        valueHelp: 'percent',
+        help: 'Exit with code 1 (without serving) when total coverage is '
+            'below this percentage. Handy as a CI quality gate')
+    ..addFlag('serve',
+        defaultsTo: true,
+        help: 'Start the web server. Use --no-serve to only print the '
+            'summary (and check --fail-under)')
+    ..addFlag('open',
+        defaultsTo: true,
+        help: 'Open the report in the default browser '
+            '(use --no-open on CI or remote machines)')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show usage');
 
   try {
@@ -33,11 +59,27 @@ void main(List<String> arguments) async {
     final high = double.parse(results['high'] as String);
     final medium = double.parse(results['medium'] as String);
 
+    final failUnderArg = results['fail-under'] as String?;
+    final failUnder =
+        failUnderArg == null ? null : double.tryParse(failUnderArg);
+    if (failUnderArg != null &&
+        (failUnder == null || failUnder < 0 || failUnder > 100)) {
+      print('Error: --fail-under must be a number between 0 and 100, '
+          'got "$failUnderArg"');
+      exit(1);
+    }
+
     late final CoverageThresholds thresholds;
     try {
       thresholds = CoverageThresholds(high: high, medium: medium);
     } on ArgumentError catch (e) {
       print('Error: ${e.message}');
+      exit(1);
+    }
+
+    final rootPath = results['root'] as String?;
+    if (rootPath != null && !Directory(rootPath).existsSync()) {
+      print('Error: Root directory not found: $rootPath');
       exit(1);
     }
 
@@ -52,11 +94,40 @@ void main(List<String> arguments) async {
     final content = await file.readAsString();
 
     final viewer = CoverageViewer();
-    final report = viewer.parseLcov(content);
+    final CoverageFilter filter;
+    try {
+      filter = CoverageFilter(
+        exclude: results['exclude'] as List<String>,
+        useDefaults: results['default-excludes'] as bool,
+      );
+    } on FormatException catch (e) {
+      print('Error: Invalid --exclude pattern: ${e.message}');
+      exit(1);
+    }
+    final fullReport = viewer.parseLcov(content);
+    final report = filter.apply(fullReport);
 
+    final excludedCount = fullReport.files.length - report.files.length;
+    if (excludedCount > 0) {
+      print('Excluded files: $excludedCount');
+    }
     print('Total files: ${report.files.length}');
-    print('Starting server on http://localhost:$port');
-    print('Press Ctrl+C to stop');
+    final percent = formatPercent(report.coveredLines, report.totalLines);
+    print('Coverage: $percent% '
+        '(${report.coveredLines}/${report.totalLines} lines)');
+
+    if (failUnder != null) {
+      if (!report.meetsMinimum(failUnder)) {
+        print('FAILED: coverage $percent% is below the minimum of '
+            '${_formatPercent(failUnder)}%');
+        exit(1);
+      }
+      print('OK: coverage meets the minimum of ${_formatPercent(failUnder)}%');
+    }
+
+    if (!(results['serve'] as bool)) {
+      exit(0);
+    }
 
     late HttpServer server;
 
@@ -76,9 +147,23 @@ void main(List<String> arguments) async {
       });
     }
 
-    server = await viewer.startServer(report, port, thresholds: thresholds);
+    server = await viewer.startServer(
+      report,
+      port,
+      thresholds: thresholds,
+      sourceRoot: rootPath,
+      openBrowser: results['open'] as bool,
+    );
+    if (port != 0 && server.port != port) {
+      print('Port $port is busy, using ${server.port} instead');
+    }
+    print('Serving report on http://localhost:${server.port}');
+    print('Press Ctrl+C to stop');
   } catch (e) {
     print('Error: $e');
     exit(1);
   }
 }
+
+String _formatPercent(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : '$value';

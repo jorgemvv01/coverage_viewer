@@ -23,6 +23,17 @@ class CoverageReport {
     return (coveredLines / totalLines) * 100;
   }
 
+  /// Whether total coverage is at least [minimumPercent] (0–100).
+  ///
+  /// Compares line counts instead of [coveragePercent], so floating point
+  /// rounding can't fail a report that exactly meets the minimum (29 of 100
+  /// lines is 28.999999999999996 as a double). A report with no tracked
+  /// lines counts as 0%.
+  bool meetsMinimum(double minimumPercent) {
+    if (totalLines == 0) return minimumPercent <= 0;
+    return coveredLines * 100 >= minimumPercent * totalLines;
+  }
+
   /// Groups [files] by their parent folder path.
   ///
   /// Files in the project root are grouped under `'.'`.

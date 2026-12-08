@@ -1,13 +1,15 @@
-import 'dart:io';
 import 'package:coverage_viewer/src/models/coverage_report.dart';
 import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
-import 'package:intl/intl.dart';
+import 'package:coverage_viewer/src/utils/date_formatter.dart';
+import 'package:coverage_viewer/src/utils/source_resolver.dart';
 
 class HtmlGenerator {
   final CoverageThresholds _thresholds;
+  final SourceResolver _sourceResolver;
 
-  HtmlGenerator({CoverageThresholds? thresholds})
-      : _thresholds = thresholds ?? CoverageThresholds();
+  HtmlGenerator({CoverageThresholds? thresholds, String? sourceRoot})
+      : _thresholds = thresholds ?? CoverageThresholds(),
+        _sourceResolver = SourceResolver(root: sourceRoot);
   String generateIndex(CoverageReport report) {
     final tree = report.folderTree;
     final treeHtml = _generateTreeHtml(tree, 0);
@@ -32,7 +34,7 @@ class HtmlGenerator {
             </div>
           </header>
 
-          <div class="report-date" aria-hidden="true">Generated on: ${DateFormat('dd MMMM yyyy - HH:mm').format(DateTime.now().toLocal())}</div>
+          <div class="report-date" aria-hidden="true">Generated on: ${formatReportDate(DateTime.now())}</div>
 
           <div class="summary" aria-hidden="false">
             <div class="summary-item card">
@@ -225,13 +227,26 @@ class HtmlGenerator {
 
   String generateFileDetail(FileReport file, CoverageReport report) {
     String? sourceCode;
+    ResolvedSource? source;
     try {
-      final sourceFile = File(file.path);
-      if (sourceFile.existsSync()) {
-        sourceCode = sourceFile.readAsStringSync();
-      }
+      source = _sourceResolver.resolve(file.path);
+      sourceCode = source?.file.readAsStringSync();
     } catch (e) {
       sourceCode = '// Error reading file: $e';
+    }
+    final String sourceNotice;
+    if (sourceCode == null) {
+      sourceNotice = '<div class="source-missing">Source file not found: '
+          '${_escapeHtml(file.path)}. If the report was generated on '
+          'another machine, run coverage_viewer from the project root or '
+          'pass <code>--root &lt;project dir&gt;</code>.</div>';
+    } else if (source != null && source.approximate) {
+      sourceNotice = '<div class="source-missing">Showing '
+          '<code>${_escapeHtml(source.file.path)}</code>, matched by its '
+          'path inside the package. If this is not the right file, pass '
+          '<code>--root &lt;project dir&gt;</code>.</div>';
+    } else {
+      sourceNotice = '';
     }
 
     final lines = sourceCode?.split('\n') ?? [];
@@ -302,6 +317,7 @@ class HtmlGenerator {
             <span class="legend-item"><span class="legend-box line-not-tracked"></span> Not Tracked</span>
           </div>
 
+          $sourceNotice
           <div class="code-wrapper">
             <table class="source-table" role="table">
               <tbody>
@@ -568,6 +584,7 @@ class HtmlGenerator {
   String _getFileDetailStyles() {
     return '''
       .file-summary { display:flex; gap:12px; margin-bottom:16px; align-items:center; }
+      .source-missing { padding:12px 14px; margin-bottom:12px; border-radius:8px; background:#fff4e5; color:#8a4b00; font-size:14px; }
 
       .legend { display:flex; gap:12px; align-items:center; margin-bottom:12px; }
       .legend-item { display:flex; gap:8px; align-items:center; font-size:13px; color: var(--muted); }
