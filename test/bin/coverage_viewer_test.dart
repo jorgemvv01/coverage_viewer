@@ -217,6 +217,21 @@ void main() {
       await tempDir.delete(recursive: true);
     });
 
+    test('should show error when root directory does not exist', () async {
+      final tempDir = await Directory.systemTemp.createTemp('coverage_test_');
+      final tempFile = File('${tempDir.path}/test.lcov');
+      await tempFile.writeAsString('SF:lib/a.dart\nDA:1,1\nend_of_record\n');
+
+      final result = await Process.run(
+        'dart',
+        ['run', executablePath, '-i', tempFile.path, '--root', 'no_such_dir'],
+      );
+
+      expect(result.exitCode, 1);
+      expect(result.stdout.toString(), contains('Root directory not found'));
+      await tempDir.delete(recursive: true);
+    });
+
     test('should show --open option in help', () async {
       final result = await Process.run(
         'dart',

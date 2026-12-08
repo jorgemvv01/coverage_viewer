@@ -9,6 +9,10 @@ void main(List<String> arguments) async {
         abbr: 'i',
         defaultsTo: 'coverage/lcov.info',
         help: 'Path to lcov.info file')
+    ..addOption('root',
+        abbr: 'r',
+        help: 'Project directory used to find the source files listed in '
+            'the LCOV file (defaults to the current directory)')
     ..addOption('port',
         abbr: 'p', defaultsTo: '8080', help: 'Port for the web server')
     ..addOption('high',
@@ -42,6 +46,12 @@ void main(List<String> arguments) async {
       thresholds = CoverageThresholds(high: high, medium: medium);
     } on ArgumentError catch (e) {
       print('Error: ${e.message}');
+      exit(1);
+    }
+
+    final rootPath = results['root'] as String?;
+    if (rootPath != null && !Directory(rootPath).existsSync()) {
+      print('Error: Root directory not found: $rootPath');
       exit(1);
     }
 
@@ -82,6 +92,7 @@ void main(List<String> arguments) async {
       report,
       port,
       thresholds: thresholds,
+      sourceRoot: rootPath,
       openBrowser: results['open'] as bool,
     );
     if (port != 0 && server.port != port) {

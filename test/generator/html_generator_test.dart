@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:coverage_viewer/src/generator/html_generator.dart';
 import 'package:coverage_viewer/src/models/coverage_report.dart';
 import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
@@ -136,6 +138,39 @@ void main() {
     });
 
     group('generateFileDetail', () {
+      test('shows the source when found under sourceRoot', () async {
+        final root = await Directory.systemTemp.createTemp('gen_root_');
+        addTearDown(() => root.delete(recursive: true));
+        await File('${root.path}/lib/hello.dart')
+            .create(recursive: true)
+            .then((f) => f.writeAsString('void hello() {}'));
+
+        final file = FileReport(
+          path: '/ci/build/lib/hello.dart',
+          lineHits: {1: 1},
+          totalLines: 1,
+          coveredLines: 1,
+        );
+        final html = HtmlGenerator(sourceRoot: root.path)
+            .generateFileDetail(file, CoverageReport([file]));
+
+        expect(html, contains('void hello() {}'));
+        expect(html, isNot(contains('Source file not found')));
+      });
+
+      test('explains how to fix a missing source file', () {
+        final file = FileReport(
+          path: 'lib/definitely_missing.dart',
+          lineHits: {1: 0},
+          totalLines: 1,
+          coveredLines: 0,
+        );
+        final html = generator.generateFileDetail(file, CoverageReport([file]));
+
+        expect(html, contains('Source file not found'));
+        expect(html, contains('--root'));
+      });
+
       test('should generate valid HTML for file details', () {
         final file = FileReport(
           path: 'lib/example.dart',

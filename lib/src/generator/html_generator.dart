@@ -1,13 +1,15 @@
-import 'dart:io';
 import 'package:coverage_viewer/src/models/coverage_report.dart';
 import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
 import 'package:coverage_viewer/src/utils/date_formatter.dart';
+import 'package:coverage_viewer/src/utils/source_resolver.dart';
 
 class HtmlGenerator {
   final CoverageThresholds _thresholds;
+  final SourceResolver _sourceResolver;
 
-  HtmlGenerator({CoverageThresholds? thresholds})
-      : _thresholds = thresholds ?? CoverageThresholds();
+  HtmlGenerator({CoverageThresholds? thresholds, String? sourceRoot})
+      : _thresholds = thresholds ?? CoverageThresholds(),
+        _sourceResolver = SourceResolver(root: sourceRoot);
   String generateIndex(CoverageReport report) {
     final tree = report.folderTree;
     final treeHtml = _generateTreeHtml(tree, 0);
@@ -226,13 +228,16 @@ class HtmlGenerator {
   String generateFileDetail(FileReport file, CoverageReport report) {
     String? sourceCode;
     try {
-      final sourceFile = File(file.path);
-      if (sourceFile.existsSync()) {
-        sourceCode = sourceFile.readAsStringSync();
-      }
+      sourceCode = _sourceResolver.resolve(file.path)?.readAsStringSync();
     } catch (e) {
       sourceCode = '// Error reading file: $e';
     }
+    final missingSource = sourceCode == null
+        ? '<div class="source-missing">Source file not found: '
+            '${_escapeHtml(file.path)}. If the report was generated on '
+            'another machine, run coverage_viewer from the project root or '
+            'pass <code>--root &lt;project dir&gt;</code>.</div>'
+        : '';
 
     final lines = sourceCode?.split('\n') ?? [];
     final linesHtml = <String>[];
@@ -302,6 +307,7 @@ class HtmlGenerator {
             <span class="legend-item"><span class="legend-box line-not-tracked"></span> Not Tracked</span>
           </div>
 
+          $missingSource
           <div class="code-wrapper">
             <table class="source-table" role="table">
               <tbody>
@@ -568,6 +574,7 @@ class HtmlGenerator {
   String _getFileDetailStyles() {
     return '''
       .file-summary { display:flex; gap:12px; margin-bottom:16px; align-items:center; }
+      .source-missing { padding:12px 14px; margin-bottom:12px; border-radius:8px; background:#fff4e5; color:#8a4b00; font-size:14px; }
 
       .legend { display:flex; gap:12px; align-items:center; margin-bottom:12px; }
       .legend-item { display:flex; gap:8px; align-items:center; font-size:13px; color: var(--muted); }

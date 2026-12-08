@@ -26,12 +26,16 @@ class CoverageViewer {
   ///
   /// Useful to embed the viewer in your own server or to test it without
   /// opening a socket.
+  /// Source files are looked up relative to [sourceRoot] (defaults to the
+  /// current directory).
   Handler buildHandler(
     CoverageReport report, {
     CoverageThresholds? thresholds,
+    String? sourceRoot,
   }) {
     final router = Router();
-    final htmlGenerator = HtmlGenerator(thresholds: thresholds);
+    final htmlGenerator =
+        HtmlGenerator(thresholds: thresholds, sourceRoot: sourceRoot);
     final filesByPath = {for (final f in report.files) f.path: f};
 
     router.get('/', (Request request) {
@@ -59,7 +63,8 @@ class CoverageViewer {
   /// then any free port. Pass `0` to always pick a free port. Read the port
   /// actually used from the returned server's [HttpServer.port].
   ///
-  /// Optionally accepts custom [thresholds] for coverage color coding.
+  /// Optionally accepts custom [thresholds] for coverage color coding, and a
+  /// [sourceRoot] to resolve source files against (see [buildHandler]).
   /// Opens the report in the default browser unless [openBrowser] is false.
   ///
   /// Returns the [HttpServer] instance for lifecycle management.
@@ -67,6 +72,7 @@ class CoverageViewer {
     CoverageReport report,
     int port, {
     CoverageThresholds? thresholds,
+    String? sourceRoot,
     bool openBrowser = true,
     bool logRequests = true,
   }) async {
@@ -74,8 +80,11 @@ class CoverageViewer {
     if (logRequests) {
       pipeline = pipeline.addMiddleware(shelf.logRequests());
     }
-    final handler =
-        pipeline.addHandler(buildHandler(report, thresholds: thresholds));
+    final handler = pipeline.addHandler(buildHandler(
+      report,
+      thresholds: thresholds,
+      sourceRoot: sourceRoot,
+    ));
 
     final server = await _serveOnFreePort(handler, port);
 
