@@ -1,0 +1,65 @@
+name: Claude PR review
+
+# Advisory code review by Claude on every pull request.
+#
+# Setup (once, by a repository admin):
+#   1. Install the Claude GitHub App: https://github.com/apps/claude
+#   2. Add the repository secret CLAUDE_CODE_OAUTH_TOKEN
+#      (run `claude setup-token` locally with a Pro/Max plan), or use
+#      ANTHROPIC_API_KEY instead and change the `with:` block below.
+#
+# Review rules live in CLAUDE.md ("Code review rules"). The action always
+# reads CLAUDE.md from the base branch, so a PR cannot change the rules it is
+# reviewed with. This workflow only runs once it exists on the default branch.
+# Pull requests from forks are skipped (the action's secure default).
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+    paths-ignore:
+      - 'resources/**'
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # One comment per PR, updated on every push, instead of a new one.
+          use_sticky_comment: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request following the "Code review rules"
+            section of CLAUDE.md exactly: its priorities, what not to comment
+            on, severity tags and summary format. Also apply the
+            "Conventions" section of the same file.
+
+            The PR branch is checked out in the working directory. Read the
+            surrounding code, not only the diff, before reporting an issue.
+            Use `gh pr checks` to see CI results instead of re-running the
+            tests yourself.
+
+            Post each finding as an inline comment with
+            `mcp__github_inline_comment__create_inline_comment` (confirmed:
+            true) and the summary with `gh pr comment`. Only post GitHub
+            comments; don't put the review in your final message.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*)"
