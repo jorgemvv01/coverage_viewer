@@ -5,5 +5,6 @@
 library coverage_viewer;
 
 export 'src/coverage_viewer.dart';
+export 'src/models/coverage_filter.dart';
 export 'src/models/coverage_report.dart';
 export 'src/models/coverage_thresholds.dart';

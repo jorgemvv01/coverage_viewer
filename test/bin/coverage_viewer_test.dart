@@ -232,6 +232,73 @@ void main() {
       await tempDir.delete(recursive: true);
     });
 
+    Future<String> runUntilServing(List<String> args) async {
+      final process = await Process.start(
+          'dart', ['run', executablePath, ...args, '--no-open']);
+      final output = StringBuffer();
+      await process.stdout
+          .transform(SystemEncoding().decoder)
+          .map((chunk) => (output..write(chunk)).toString())
+          .firstWhere((text) => text.contains('Serving report on'))
+          .timeout(const Duration(seconds: 20));
+      process.kill();
+      return output.toString();
+    }
+
+    group('excludes', () {
+      late Directory tempDir;
+      late File lcov;
+
+      setUp(() async {
+        tempDir = await Directory.systemTemp.createTemp('coverage_test_');
+        lcov = File('${tempDir.path}/test.lcov');
+        await lcov.writeAsString([
+          for (final path in [
+            'lib/a.dart',
+            'lib/a.g.dart',
+            'lib/a.freezed.dart',
+            'lib/legacy/old.dart',
+          ])
+            'SF:$path\nDA:1,1\nLF:1\nLH:1\nend_of_record',
+        ].join('\n'));
+      });
+
+      tearDown(() => tempDir.delete(recursive: true));
+
+      test('drops generated files by default', () async {
+        final output = await runUntilServing(['-i', lcov.path, '-p', '0']);
+        expect(output, contains('Excluded files: 2'));
+        expect(output, contains('Total files: 2'));
+      });
+
+      test('applies --exclude on top of the defaults', () async {
+        final output = await runUntilServing(
+            ['-i', lcov.path, '-p', '0', '--exclude', 'lib/legacy/**']);
+        expect(output, contains('Excluded files: 3'));
+        expect(output, contains('Total files: 1'));
+      });
+
+      test('does not split brace patterns on commas', () async {
+        final output = await runUntilServing(
+            ['-i', lcov.path, '-p', '0', '-e', 'lib/{legacy,other}/**']);
+        expect(output, contains('Excluded files: 3'));
+      });
+
+      test('keeps everything with --no-default-excludes', () async {
+        final output = await runUntilServing(
+            ['-i', lcov.path, '-p', '0', '--no-default-excludes']);
+        expect(output, isNot(contains('Excluded files')));
+        expect(output, contains('Total files: 4'));
+      });
+
+      test('rejects an invalid pattern', () async {
+        final result = await Process.run('dart',
+            ['run', executablePath, '-i', lcov.path, '-e', 'lib/[oops']);
+        expect(result.exitCode, 1);
+        expect(result.stdout.toString(), contains('Invalid --exclude pattern'));
+      });
+    });
+
     test('should show --open option in help', () async {
       final result = await Process.run(
         'dart',

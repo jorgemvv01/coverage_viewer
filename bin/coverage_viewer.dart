@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:args/args.dart';
-import 'package:coverage_viewer/src/coverage_viewer.dart';
-import 'package:coverage_viewer/src/models/coverage_thresholds.dart';
+import 'package:coverage_viewer/coverage_viewer.dart';
 
 void main(List<String> arguments) async {
   final parser = ArgParser()
@@ -13,6 +12,16 @@ void main(List<String> arguments) async {
         abbr: 'r',
         help: 'Project directory used to find the source files listed in '
             'the LCOV file (defaults to the current directory)')
+    ..addMultiOption('exclude',
+        abbr: 'e',
+        splitCommas: false,
+        help: 'Glob of files to leave out of the report. Repeat it for '
+            'several patterns, e.g. -e "lib/legacy/**" -e "**/*.part.dart"')
+    ..addFlag('default-excludes',
+        defaultsTo: true,
+        help: 'Exclude generated code: *.g.dart, *.freezed.dart, '
+            '*.mocks.dart, *.gr.dart, *.config.dart, protobuf, '
+            'plugin registrants and gen-l10n files')
     ..addOption('port',
         abbr: 'p', defaultsTo: '8080', help: 'Port for the web server')
     ..addOption('high',
@@ -66,8 +75,23 @@ void main(List<String> arguments) async {
     final content = await file.readAsString();
 
     final viewer = CoverageViewer();
-    final report = viewer.parseLcov(content);
+    final CoverageFilter filter;
+    try {
+      filter = CoverageFilter(
+        exclude: results['exclude'] as List<String>,
+        useDefaults: results['default-excludes'] as bool,
+      );
+    } on FormatException catch (e) {
+      print('Error: Invalid --exclude pattern: ${e.message}');
+      exit(1);
+    }
+    final fullReport = viewer.parseLcov(content);
+    final report = filter.apply(fullReport);
 
+    final excludedCount = fullReport.files.length - report.files.length;
+    if (excludedCount > 0) {
+      print('Excluded files: $excludedCount');
+    }
     print('Total files: ${report.files.length}');
 
     late HttpServer server;
