@@ -29,6 +29,14 @@ void main(List<String> arguments) async {
     ..addOption('medium',
         defaultsTo: '60',
         help: 'Minimum coverage % for orange (medium) threshold')
+    ..addOption('fail-under',
+        valueHelp: 'percent',
+        help: 'Exit with code 1 (without serving) when total coverage is '
+            'below this percentage. Handy as a CI quality gate')
+    ..addFlag('serve',
+        defaultsTo: true,
+        help: 'Start the web server. Use --no-serve to only print the '
+            'summary (and check --fail-under)')
     ..addFlag('open',
         defaultsTo: true,
         help: 'Open the report in the default browser '
@@ -49,6 +57,16 @@ void main(List<String> arguments) async {
     final port = int.parse(results['port'] as String);
     final high = double.parse(results['high'] as String);
     final medium = double.parse(results['medium'] as String);
+
+    final failUnderArg = results['fail-under'] as String?;
+    final failUnder =
+        failUnderArg == null ? null : double.tryParse(failUnderArg);
+    if (failUnderArg != null &&
+        (failUnder == null || failUnder < 0 || failUnder > 100)) {
+      print('Error: --fail-under must be a number between 0 and 100, '
+          'got "$failUnderArg"');
+      exit(1);
+    }
 
     late final CoverageThresholds thresholds;
     try {
@@ -93,6 +111,22 @@ void main(List<String> arguments) async {
       print('Excluded files: $excludedCount');
     }
     print('Total files: ${report.files.length}');
+    final percent = report.coveragePercent.toStringAsFixed(2);
+    print('Coverage: $percent% '
+        '(${report.coveredLines}/${report.totalLines} lines)');
+
+    if (failUnder != null) {
+      if (report.coveragePercent < failUnder) {
+        print('FAILED: coverage $percent% is below the minimum of '
+            '${_formatPercent(failUnder)}%');
+        exit(1);
+      }
+      print('OK: coverage meets the minimum of ${_formatPercent(failUnder)}%');
+    }
+
+    if (!(results['serve'] as bool)) {
+      exit(0);
+    }
 
     late HttpServer server;
 
@@ -129,3 +163,6 @@ void main(List<String> arguments) async {
     exit(1);
   }
 }
+
+String _formatPercent(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : '$value';

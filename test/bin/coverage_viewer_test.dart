@@ -299,6 +299,63 @@ void main() {
       });
     });
 
+    group('fail-under', () {
+      late Directory tempDir;
+      late File lcov;
+
+      setUp(() async {
+        tempDir = await Directory.systemTemp.createTemp('coverage_test_');
+        lcov = File('${tempDir.path}/test.lcov');
+        // 3 of 4 lines covered = 75%.
+        await lcov.writeAsString(
+            'SF:lib/a.dart\nDA:1,1\nDA:2,1\nDA:3,1\nDA:4,0\nLF:4\nLH:3\n'
+            'end_of_record\n');
+      });
+
+      tearDown(() => tempDir.delete(recursive: true));
+
+      Future<ProcessResult> run(List<String> args) => Process.run(
+          'dart', ['run', executablePath, '-i', lcov.path, ...args]);
+
+      test('fails without serving when coverage is below the minimum',
+          () async {
+        final result = await run(['--fail-under', '80']);
+        expect(result.exitCode, 1);
+        expect(result.stdout.toString(), contains('Coverage: 75.00%'));
+        expect(result.stdout.toString(),
+            contains('FAILED: coverage 75.00% is below the minimum of 80%'));
+        expect(result.stdout.toString(), isNot(contains('Serving report')));
+      });
+
+      test('passes with --no-serve when coverage meets the minimum', () async {
+        final result = await run(['--fail-under', '75', '--no-serve']);
+        expect(result.exitCode, 0);
+        expect(result.stdout.toString(),
+            contains('OK: coverage meets the minimum of 75%'));
+      });
+
+      test('accepts decimal minimums', () async {
+        final result = await run(['--fail-under', '75.5', '--no-serve']);
+        expect(result.exitCode, 1);
+        expect(result.stdout.toString(), contains('minimum of 75.5%'));
+      });
+
+      test('rejects values outside 0-100', () async {
+        for (final value in ['abc', '-1', '101']) {
+          final result = await run(['--fail-under', value, '--no-serve']);
+          expect(result.exitCode, 1, reason: value);
+          expect(result.stdout.toString(), contains('--fail-under must be'));
+        }
+      });
+
+      test('--no-serve alone prints the summary and exits 0', () async {
+        final result = await run(['--no-serve']);
+        expect(result.exitCode, 0);
+        expect(result.stdout.toString(), contains('Coverage: 75.00%'));
+        expect(result.stdout.toString(), isNot(contains('Serving report')));
+      });
+    });
+
     test('should show --open option in help', () async {
       final result = await Process.run(
         'dart',
