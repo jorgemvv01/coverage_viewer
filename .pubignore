@@ -30,8 +30,12 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Personal Claude Code instructions
+CLAUDE.local.md
+
 # Not needed in the published package
 # (.pubignore replaces .gitignore for pub, so the rules above are copied here)
 CLAUDE.md
+docs/
 resources/
 action.yml

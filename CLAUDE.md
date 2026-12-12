@@ -9,11 +9,27 @@ Dart and Flutter projects on Windows, macOS and Linux.
 - `bin/coverage_viewer.dart`: CLI (args parsing, exit codes, server lifecycle)
 - `lib/coverage_viewer.dart`: public API. Everything exported here is public
   and covered by semver.
-- `lib/src/parser/`: LCOV parser
+- `lib/src/parser/`: LCOV parser (merges duplicate `SF:` records)
 - `lib/src/models/`: report, thresholds, filters
 - `lib/src/generator/`: HTML generation (inline CSS/JS, no external assets)
-- `lib/src/utils/`: helpers (dates, source path resolution)
+- `lib/src/export/`: static HTML export (`--output`)
+- `lib/src/reporting/`: GitHub Actions summary, outputs and annotations
+- `lib/src/utils/`: helpers (dates, percent formatting, source path
+  resolution)
+- `action.yml`: the composite GitHub Action (repo root)
 - `test/`: mirrors `lib/` and `bin/`. CLI tests spawn `dart run bin/...`.
+- `docs/`: roadmap and workflow (not published to pub.dev)
+
+## Project context
+
+Status, the plan for v1.0 and beyond, and how changes, CI and releases are
+done:
+
+@docs/ROADMAP.md
+@docs/WORKFLOW.md
+
+Personal preferences of the maintainer (language, local setup) can go in
+`CLAUDE.local.md`, which is git-ignored.
 
 ## Commands
 
