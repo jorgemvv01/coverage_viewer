@@ -321,6 +321,8 @@ The web interface will automatically open in your default browser.
 
 Contributions are welcome! Please feel free to submit a Pull Request.
 
+See [docs/WORKFLOW.md](docs/WORKFLOW.md) for how changes, CI and releases work, and [docs/ROADMAP.md](docs/ROADMAP.md) for what is planned.
+
 1. Fork the repository
 2. Create your feature branch (`git checkout -b feature/amazing-feature`)
 3. Commit your changes (`git commit -m 'Add some amazing feature'`)
